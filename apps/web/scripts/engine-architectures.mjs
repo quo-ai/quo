@@ -7,7 +7,7 @@ const lock = JSON.parse(readFileSync(new URL('../../desktop/engine.lock.json', i
 const source = await (await fetch(`https://raw.githubusercontent.com/ggml-org/llama.cpp/${lock.release}/src/llama-arch.cpp`)).text();
 const table = source.slice(source.indexOf('LLM_ARCH_NAMES'), source.indexOf('};', source.indexOf('LLM_ARCH_NAMES')));
 // Not models: the vision encoder, the drafters (Gemma's assistant, EAGLE-3, DFlash) and the "unknown" placeholder.
-const skip = new Set(['clip', 'unknown', 'gemma4-assistant', 'eagle3', 'dflash']);
+const skip = new Set(['clip', 'unknown', '(unknown)', 'gemma4-assistant', 'eagle3', 'dflash']);
 const names = [...table.matchAll(/\{\s*LLM_ARCH_\w+,\s*"([^"]+)"\s*\}/g)].map(m => m[1]).filter(name => !skip.has(name));
 if (names.length < 100) throw new Error(`Only ${names.length} architectures found: has llama-arch.cpp changed shape?`);
 const lines = [];

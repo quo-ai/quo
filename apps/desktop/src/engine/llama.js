@@ -72,7 +72,8 @@ function parseDevices(text) {
 /** A short, plain reason for a failed start, from the server's log. */
 function explainFailure(lines) {
   const log = lines.join('\n');
-  if (/unknown model architecture|unsupported model|invalid model architecture/i.test(log)) {
+  // A known architecture with a newer tokenizer (Qwen4 on an older engine) fails at the pre-tokenizer, not the architecture.
+  if (/unknown model architecture|unsupported model|invalid model architecture|unknown pre-tokenizer/i.test(log)) {
     return { code: 'unsupported_model', message: 'This model needs a newer version of Quo.' };
   }
   if (/out of memory|failed to allocate|cudaMalloc failed|ErrorOutOfDeviceMemory|ErrorOutOfHostMemory/i.test(log)) {
@@ -105,6 +106,8 @@ function serverArgs({ modelPath, mmprojPath, draftPath = null, port, key, contex
     '--parallel', '1',
     '--jinja', '--reasoning-format', 'auto',
     '--no-webui', '--no-slots',
+    // None of llama-server's own tools (shell, files) or its MCP proxy, whatever a config file says: arguments win over it.
+    '--no-agent',
     // The model is a local file; this stops llama-server from ever reaching for the network.
     '--offline',
     // Level 4 is what prints which device the model runs on (parsed below); it stays quiet per token.
@@ -234,7 +237,7 @@ class LlamaEngine extends EventEmitter {
         }
       };
 
-      const child = spawn(this.binary, args, { cwd: this.directory, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      const child = spawn(this.binary, args, { cwd: this.directory, env: engineEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
       this.child = child;
       let exited = null;
       const pipe = stream => {
@@ -384,5 +387,14 @@ class LlamaEngine extends EventEmitter {
   }
 }
 
+/**
+ * llama-server's environment: Quo's own, without the LLAMA_ARG_* variables llama-server reads as settings, so only the
+ * arguments above decide how it runs (one of them could turn on its tools or open it to other sites). GGML_* (a chosen
+ * graphics card, say) is the person's own and stays.
+ */
+function engineEnv(env = process.env) {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !/^LLAMA_ARG_/i.test(name)));
+}
+
 module.exports = {
-  serverArgs, LlamaEngine, EngineError, engineTarget, binaryIn, listDevicesIn, parseDevices, explainFailure };
+  serverArgs, engineEnv, LlamaEngine, EngineError, engineTarget, binaryIn, listDevicesIn, parseDevices, explainFailure };

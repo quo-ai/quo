@@ -7,7 +7,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { after, before, describe, it } = require('node:test');
-const { LlamaEngine, engineTarget, explainFailure, parseDevices } = require('../src/engine/llama');
+const { LlamaEngine, engineEnv, engineTarget, explainFailure, parseDevices, serverArgs } = require('../src/engine/llama');
 const { ModelError, ModelStore, findProjector } = require('../src/engine/models');
 
 const { tempDir } = require('./tempdir');
@@ -45,9 +45,19 @@ describe('llama-server output', () => {
 
   it('explains common failures in plain words', () => {
     assert.equal(explainFailure(['llama_model_load: unknown model architecture: foo']).code, 'unsupported_model');
+    // A newer model of a known architecture (Qwen4 on an engine from before it) is "needs a newer Quo", not "damaged".
+    assert.equal(explainFailure(['llama_model_load: error loading model: error loading model vocabulary: unknown pre-tokenizer type: \'qwen4\'']).code, 'unsupported_model');
     assert.equal(explainFailure(['ggml_vulkan: ErrorOutOfDeviceMemory']).code, 'out_of_memory');
     assert.equal(explainFailure(['error loading model: bad magic']).code, 'load_failed');
     assert.equal(explainFailure(['something else']).code, 'engine_failed');
+  });
+
+  it('runs only as Quo starts it: no settings from LLAMA_ARG_* variables, and none of its own tools', () => {
+    const env = engineEnv({ PATH: '/usr/bin', HOME: '/home/a', LLAMA_ARG_TOOLS: 'all', llama_arg_agent: '1', LLAMA_ARG_HOST: '0.0.0.0', LLAMA_ARG_CORS_ORIGINS: '*', GGML_VK_VISIBLE_DEVICES: '1' });
+    assert.deepEqual(env, { PATH: '/usr/bin', HOME: '/home/a', GGML_VK_VISIBLE_DEVICES: '1' });
+    const args = serverArgs({ modelPath: '/m/model.gguf', mmprojPath: null, port: 8123, key: 'k', contextSize: 16384 });
+    assert.ok(args.includes('--no-agent'));
+    assert.equal(args[args.indexOf('--host') + 1], '127.0.0.1');
   });
 
   it('knows which bundled build belongs to a platform', () => {
