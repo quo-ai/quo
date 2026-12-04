@@ -5,7 +5,7 @@ import { getDeviceProfile } from '../device';
 import { hasNativeEngine } from '../native';
 import { getModelBlobs } from '../storage/modelStore';
 import { NativeEngine } from './nativeEngine';
-import { runsMainBuild } from './wasm';
+import { usesCompatBuild } from './wasm';
 
 /**
  * In-browser inference via wllama (llama.cpp → WebAssembly): WebGPU when the
@@ -77,14 +77,8 @@ export interface InferenceEngine {
   ): Promise<GenerationResult>;
 }
 
-/**
- * The build this browser runs: wllama's main one needs JSPI and 64-bit memory, and falls back to a compatibility build
- * without them, except in Firefox (wllama runs the main build there). Quo hosts that build (compat.ts); never let wllama
- * fetch it from its CDN.
- */
-const needsCompat = (): boolean => !/firefox/i.test(navigator.userAgent) && !runsMainBuild();
-
-const compatBuild = async () => (needsCompat() ? (await import('./compat')).WLLAMA_COMPAT : null);
+/** The compatibility build, where this browser runs it (wasm.ts). Quo hosts it (compat.ts); never let wllama fetch it from its CDN. */
+const compatBuild = async () => (usesCompatBuild() ? (await import('./compat')).WLLAMA_COMPAT : null);
 
 class LocalEngine implements InferenceEngine {
   private wllama: Wllama | null = null;

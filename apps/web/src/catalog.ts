@@ -1,6 +1,6 @@
 import { hasNativeEngine } from './native';
 import { getCustomModel, getCustomModels } from './customModels';
-import { runsMainBuild } from './engine/wasm';
+import { loadsBigFiles } from './engine/wasm';
 import { getHfModels } from './models/hfStore';
 
 /**
@@ -198,8 +198,8 @@ export const WEB_MODELS: LocalModel[] = [
   },
 ];
 
-/** The browser's models that load here: a file of 2 GiB or more needs wllama's main build. */
-const loadsInThisBrowser = (model: LocalModel) => runsMainBuild() || model.files.every(file => file.sizeBytes < 2 ** 31);
+/** The browser's models that load here: a file of 2 GiB or more needs a build that reads it in pieces (engine/wasm.ts). */
+const loadsInThisBrowser = (model: LocalModel) => loadsBigFiles() || model.files.every(file => file.sizeBytes < 2 ** 31);
 
 // ---------- Desktop (native engine) ----------
 // Same GGUF files as the phone apps' catalog (apps/mobile/constants/models.ts),

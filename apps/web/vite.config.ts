@@ -124,7 +124,7 @@ export default defineConfig({
           handler: 'CacheFirst',
           options: { cacheName: 'quo-code-and-maths', expiration: { maxEntries: 120 } },
         }],
-        // The wllama wasm is ~9 MB.
+        // The wllama wasm is ~11 MB.
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
