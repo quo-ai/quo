@@ -78,7 +78,7 @@ const QWEN38_THINKING: Partial<Sampling> = { temperature: 1.0, top_p: 0.95, top_
 const QWEN_SMALL: Sampling = { temperature: 1.0, top_p: 1.0, top_k: 20, min_p: 0, penalty_present: 2.0, penalty_last_n: 256 };
 // What one token of window costs in memory, from each architecture (only full-attention layers keep a cache in Qwen3.5; the
 // MTP editions have one more, the prediction head's).
-const KV = { qwenMid: 36_864, qwenLarge: 69_632, gemmaE2B: 8_192, gemma12b: 16_384, gemma26b: 20_480, llama3b: 114_688, phi4mini: 131_072 };
+const KV = { qwenMid: 36_864, qwenLarge: 69_632, qwen4: 22_528, gemmaE2B: 8_192, gemma12b: 16_384, gemma26b: 20_480, llama3b: 114_688, phi4mini: 131_072 };
 // Google's advice for Gemma 4, the same with or without thinking (thinking is the chat template's enable_thinking).
 const GEMMA: Sampling = { temperature: 1.0, top_p: 0.95, top_k: 64, min_p: 0 };
 
@@ -251,6 +251,11 @@ export const DESKTOP_MODELS: LocalModel[] = [
   // MTP editions above do), so the window costs the same and the engine writes several tokens per step.
   nativeModel('qwen38-27b', 'Qwen3.8 27B', 'The most capable model here. Reads images. For computers with 32 GB or more of memory, or a high-end graphics card.', 'unsloth/Qwen3.8-27B-GGUF',
     { name: 'Qwen3.8-27B-UD-Q4_K_M.gguf', bytes: 16464440224 }, { bytes: 927607488 }, 32, { contextSize: LONG_WINDOW, kvBytesPerToken: KV.qwenLarge, thinkingSampling: QWEN38_THINKING, supportsThinking: true, agent: 'good' }),
+  // Qwen4 35B A3B (4 Dec 2026; needs llama.cpp b12977 or later): Qwen3.8's design with experts, 3B of its weights at work for
+  // each word. LM Studio's edition is the one Q4_K_M in a single file, and keeps the prediction head (checked in its header:
+  // 10 full-attention layers and the head, 2 KV heads of 256). Qwen's sampling advice is Qwen3.8's (model card, 4 Dec 2026).
+  nativeModel('qwen4-35b-a3b', 'Qwen4 35B A3B', 'Qwen’s newest model, quick for its size: it uses only part of itself for each word. Reads images. For computers with 64 GB of memory.', 'lmstudio-community/Qwen4-35B-A3B-GGUF',
+    { name: 'Qwen4-35B-A3B-Q4_K_M.gguf', bytes: 36078191840 }, { name: 'mmproj-Qwen4-35B-A3B-BF16.gguf', bytes: 902821984 }, 64, { contextSize: LONG_WINDOW, kvBytesPerToken: KV.qwen4, thinkingSampling: QWEN38_THINKING, supportsThinking: true, agent: 'good' }),
   // Gemma 4 in the quantization-aware editions (trained for 4-bit: smaller, as good), each with its drafter. The E2B was the
   // plain Q4_K_M file before: someone who has it keeps it (altSizes).
   nativeModel('gemma4-e2b', 'Gemma 4 E2B', 'Google’s small multilingual model. Reads images and speaks 140+ languages.', 'unsloth/gemma-4-E2B-it-qat-GGUF',

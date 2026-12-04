@@ -28,6 +28,15 @@
    "codeMode": true
   },
   {
+   "name": "Qwen4 35B A3B",
+   "description": "Qwen’s newest model, quick for its size: it uses only part of itself for each word. Reads images. For computers with 64 GB of memory.",
+   "downloadGB": 37,
+   "memoryGB": 64,
+   "photos": true,
+   "thinking": true,
+   "codeMode": true
+  },
+  {
    "name": "Gemma 4 E2B",
    "description": "Google’s small multilingual model. Reads images and speaks 140+ languages.",
    "downloadGB": 3.6,

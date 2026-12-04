@@ -18,6 +18,7 @@ FACTS = {
     'Qwen3.5 4B': ('Alibaba (Qwen)', 'Qwen/Qwen3.5-4B', 'Apache 2.0'),
     'Qwen3.5 9B': ('Alibaba (Qwen)', 'Qwen/Qwen3.5-9B', 'Apache 2.0'),
     'Qwen3.8 27B': ('Alibaba (Qwen)', 'Qwen/Qwen3.8-27B', 'Apache 2.0'),
+    'Qwen4 35B A3B': ('Alibaba (Qwen)', 'Qwen/Qwen4-35B-A3B', 'Apache 2.0'),
     'Gemma 4 E2B': ('Google', 'google/gemma-4-E2B-it', 'Apache 2.0'),
     'Gemma 4 12B': ('Google', 'google/gemma-4-12B-it', 'Apache 2.0'),
     'Gemma 4 26B A4B': ('Google', 'google/gemma-4-26B-A4B-it', 'Apache 2.0'),

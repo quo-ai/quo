@@ -166,6 +166,19 @@ describe('Qwen3.8 27B replaced Qwen3.5 27B', () => {
       'https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/main/mmproj-F16.gguf',
     ]);
     expect(model('qwen38-27b').files.map(f => f.sizeBytes)).toEqual([16464440224, 927607488]);
+  });
+
+  it('offers Qwen4 35B A3B as one file with its projector, at Qwen’s own sampling, with the memory per token of its 11 cached layers', () => {
+    const qwen4 = model('qwen4-35b-a3b');
+    expect(qwen4.files.map(f => f.url)).toEqual([
+      'https://huggingface.co/lmstudio-community/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-Q4_K_M.gguf',
+      'https://huggingface.co/lmstudio-community/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-BF16.gguf',
+    ]);
+    expect(qwen4.files.map(f => f.sizeBytes)).toEqual([36078191840, 902821984]);
+    expect(qwen4.kvBytesPerToken).toBe(11 * 2 * 2 * 256 * 2);
+    expect(qwen4.minMemoryGB).toBe(64);
+    expect(pick(samplingFor(qwen4, { thinking: false }))).toEqual([0.7, 0.8, 20, 0, 1.5]);
+    expect(pick(samplingFor(qwen4, { thinking: true }))).toEqual([1.0, 0.95, 20, 0, 0]);
     expect(model('qwen38-27b').kvBytesPerToken).toBe(17 * 2 * 4 * 256 * 2);
     expect(model('qwen38-27b')).toMatchObject({ vision: true, supportsThinking: true, agent: 'good' });
   });
