@@ -37,7 +37,7 @@ export function codeSupport(choice: ModelChoice | null): CodeSupport {
       compact: false,
       gate: null,
       reason: choice.kind === 'cloud'
-        ? `${name} can’t work in a project folder. Code mode needs one of the stronger models (Claude, GPT-6 Astra and others), or an offline model. Choose one from the model menu.`
+        ? `${name} can’t work in a project folder. Code mode needs one of the stronger models (Claude, GPT-6.2 Astra and others), or an offline model. Choose one from the model menu.`
         : `${name} isn’t marked as able to use tools, so Code mode is off for it. Choose another model from the model menu.`,
     };
   }

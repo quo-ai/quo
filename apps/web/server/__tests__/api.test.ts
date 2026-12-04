@@ -60,6 +60,25 @@ describe('API (sandbox)', () => {
     expect((await third.json()).error).toBe('free_limit');
   });
 
+  it('offers only the models served in the visitor’s country, with an open model as the free one where needed', async () => {
+    const elsewhere = { 'x-quo-device': randomUUID(), 'x-forwarded-for': '10.0.0.2' };
+    const russia = { ...elsewhere, 'cf-ipcountry': 'RU' };
+    const catalog = await (await call('GET', 'models', undefined, russia)).json();
+    expect(catalog.defaultModel).toBe('qwen/qwen4-35b-a3b');
+    expect(catalog.models.find((m: { id: string }) => m.id === catalog.defaultModel).free).toBe(true);
+    expect(catalog.models.some((m: { id: string }) => /^(openai|anthropic|google)\//.test(m.id))).toBe(false);
+    // Asking for one anyway (an older app, or a chat started elsewhere) is refused before anything is spent.
+    const refused = await call('POST', 'chat', { model: freeModel, messages: [{ role: 'user', content: 'Hello there' }] }, russia);
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).error).toBe('region_unavailable');
+    const reply = await events(await call('POST', 'chat', { model: catalog.defaultModel, messages: [{ role: 'user', content: 'Hello there' }] }, russia));
+    expect(reply.at(-1)).toMatchObject({ event: 'done', data: { charged: 0 } });
+    // The same visitor from a country every maker serves sees the usual free model.
+    const britain = await (await call('GET', 'models', undefined, { ...elsewhere, 'cf-ipcountry': 'GB' })).json();
+    expect(britain.defaultModel).toBe(freeModel);
+    expect(britain.models.length).toBeGreaterThan(catalog.models.length);
+  });
+
   it('requires sign-in for premium models', async () => {
     const response = await ask('anthropic/claude-sonnet-5.5');
     expect(response.status).toBe(401);

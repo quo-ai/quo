@@ -37,7 +37,7 @@ describe('images in cloud chats', () => {
   it('lists which models read images', async () => {
     const { models } = await (await call('GET', 'models')).json() as { models: { id: string; vision: boolean }[] };
     expect(models.find(model => model.id === 'openai/gpt-6-luna')?.vision).toBe(true);
-    expect(models.find(model => model.id === 'z-ai/glm-5.3-prime')?.vision).toBe(false);
+    expect(models.find(model => model.id === 'deepseek/deepseek-v4-pro-0813')?.vision).toBe(false);
   });
 
   it('takes a photo with a message to a model that reads images', async () => {

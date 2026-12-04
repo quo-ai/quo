@@ -8,6 +8,7 @@ import { appHeaders } from './openrouter.js';
 import { FREE_BUDGET_MESSAGE, freeBudgetReached, freeRemaining, refundFreeMessage, takeFree } from './freeTier.js';
 import { HttpError, json, readJson } from './http.js';
 import { freeSubject, identify } from './identity.js';
+import { countryOf, servedIn } from './regions.js';
 import { IMAGE_ASPECTS, IMAGE_DATA_URL, MAX_IMAGE_CHARS, MAX_IMAGE_PROMPT_CHARS, type ImageAspect } from '../shared/content.js';
 
 /**
@@ -61,6 +62,9 @@ export async function handleImage(request: Request): Promise<Response> {
     throw new HttpError(400, 'bad_image', 'The image to change isn’t valid.');
   }
   const reference = typeof body.edit === 'string' ? body.edit : null;
+  // Where the edit model's maker doesn't serve (server/regions.ts), images can be made but not changed, with no fallback.
+  const canEdit = servedIn(IMAGE_MODELS.edit.id, countryOf(request));
+  if (reference && !canEdit) throw new HttpError(403, 'region_unavailable', 'Changing an image isn’t offered in your country. Ask for a new image instead.');
 
   const db = await getDb();
   const identity = await identify(db, request);
@@ -71,7 +75,7 @@ export async function handleImage(request: Request): Promise<Response> {
   const free = !overBudget && (await takeFree(db, freeKeys, freeLimits, { uses: freeUses })).ok;
   let attempts: [ImageModel, number][] = reference
     ? [[IMAGE_MODELS.edit, CREATE_MS + FALLBACK_MS]]
-    : free ? [[IMAGE_MODELS.create, CREATE_MS + FALLBACK_MS]] : [[IMAGE_MODELS.create, CREATE_MS], [IMAGE_MODELS.edit, FALLBACK_MS]];
+    : free || !canEdit ? [[IMAGE_MODELS.create, CREATE_MS + FALLBACK_MS]] : [[IMAGE_MODELS.create, CREATE_MS], [IMAGE_MODELS.edit, FALLBACK_MS]];
   let holdId: string | null = null;
   if (!free) {
     if (overBudget && (!identity.userId || !features.accounts)) throw new HttpError(429, 'free_budget', FREE_BUDGET_MESSAGE);

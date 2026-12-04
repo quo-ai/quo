@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated 13 November 2026. Applies to the Quo apps (phone, web and desktop) and this website.
+Last updated 4 December 2026. Applies to the Quo apps (phone, web and desktop) and this website.
 
 **In short:** Quo runs its AI on your device. Your conversations, files, photos, voice and memories are processed and stored only on your device and are never sent to us or anyone else, unless you choose the optional cloud model in Quo Web or the desktop app; those messages, and any files or photos you attach to them, are sent to the model’s provider to answer, and nobody keeps them. If you choose to turn on Quo Sync (optional, and it needs a Quo account), your chats and memories are uploaded only after being encrypted on your device with a key we never receive, so we still can’t read them. To fix crashes and improve the app, Quo collects limited usage and crash data that never includes your content: in the EU and EEA only if you allow it, and anywhere you can turn it off at any time in Settings.
 
@@ -116,6 +116,8 @@ You can also use models with an API key of your own (from OpenRouter, Anthropic,
 **Claude Agent** (desktop app) uses Claude Code, Anthropic’s own program, which you install and sign in to yourself. Quo starts your copy of it on your computer; your messages go from your computer to Anthropic under your own Claude plan or key, and what you use counts against that plan, not ours. They do not go through our servers. Quo never sees, stores or passes on your Claude sign-in, and it turns Claude Code’s own tools off, so in Code mode every change still needs your OK in Quo. Memories are not sent, as with other online models.
 
 To keep the free allowance fair, our server counts how many cloud messages are sent each day per device and per IP address. It stores these counts under one-way keyed hashes, never the IP address or the app’s random device ID itself, and deletes them after two days. We also keep daily totals of how many cloud requests were made and what they cost, with nothing about who made them.
+
+Some model makers don’t offer their models in every country. So our server uses the country Cloudflare reports for each cloud request to offer only the models allowed there, and for nothing else; where the usual free model isn’t allowed, the free model is an open one.
 
 ## Why we use your data (legal bases)
 

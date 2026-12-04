@@ -45,6 +45,8 @@ export const config = {
   openRouterKey: env.OPENROUTER_API_KEY || null,
   /** The free, cheap default cloud model (an OpenRouter model id). */
   defaultCloudModel: env.DEFAULT_CLOUD_MODEL || 'openai/gpt-6-luna',
+  /** The free model where the default's maker doesn't serve (server/regions.ts): an open model many hosts serve. */
+  openFreeModel: env.OPEN_FREE_MODEL || 'qwen/qwen4-35b-a3b',
   freeDailyMessages: int(env.FREE_DAILY_MESSAGES, 20),
   freeDailyMessagesPerIp: int(env.FREE_DAILY_MESSAGES_PER_IP, 60),
   /** Steps of Code mode that come with the free model (each step is a request; a coding reply takes several). */

@@ -12,7 +12,7 @@ describe('the cloud model catalog', () => {
   });
 
   it('has exactly one free model: the default, which is an everyday one', () => {
-    const free = models.filter(isFreeModel);
+    const free = models.filter(model => isFreeModel(model, null));
     expect(free).toHaveLength(1);
     expect(free[0].tier).toBe('everyday');
   });
@@ -20,7 +20,7 @@ describe('the cloud model catalog', () => {
   it('puts the frontier models behind the paywall, and has plenty of them', () => {
     const frontier = models.filter(model => model.tier === 'frontier');
     expect(frontier.length).toBeGreaterThanOrEqual(10);
-    expect(frontier.some(isFreeModel)).toBe(false);
+    expect(frontier.some(model => isFreeModel(model, null) || isFreeModel(model, 'RU'))).toBe(false);
     for (const model of models) expect(['frontier', 'everyday']).toContain(model.tier);
   });
 
@@ -38,8 +38,8 @@ describe('the cloud model catalog', () => {
   });
 
   it('is published with its tier and release date, but never its prices', () => {
-    const published = publicCatalog();
-    expect(published.defaultModel).toBe(models.find(isFreeModel)!.id);
+    const published = publicCatalog(null);
+    expect(published.defaultModel).toBe(models.find(model => isFreeModel(model, null))!.id);
     expect(published.models).toHaveLength(models.length);
     for (const model of published.models) {
       expect(Object.keys(model).sort()).toEqual(['agent', 'agentLight', 'creditsPerMessage', 'description', 'free', 'id', 'name', 'provider', 'released', 'supportsThinking', 'thinking', 'tier', 'vision']);
@@ -48,8 +48,8 @@ describe('the cloud model catalog', () => {
   });
 
   it('shows what a typical message costs, with the most capable models costing the most', () => {
-    const cost = (id: string) => publicCatalog().models.find(model => model.id === id)!.creditsPerMessage;
-    expect(cost('anthropic/claude-fable-5.1')).toBeGreaterThan(cost('anthropic/claude-sonnet-5.5'));
+    const cost = (id: string) => publicCatalog(null).models.find(model => model.id === id)!.creditsPerMessage;
+    expect(cost('anthropic/claude-fable-5.2')).toBeGreaterThan(cost('anthropic/claude-sonnet-5.5'));
     expect(cost('anthropic/claude-sonnet-5.5')).toBeGreaterThan(cost('anthropic/claude-haiku-5.5'));
   });
 });
@@ -59,10 +59,10 @@ describe('the prices behind the estimates', () => {
   // Models served by many hosts are priced at about the median host: OpenRouter's own listing shows the cheapest.
   it('are not set at the cheapest host for the open models many hosts serve', () => {
     const price = (id: string) => cloudModels().find(model => model.id === id)!;
-    expect(price('moonshotai/kimi-k3').usdIn).toBeGreaterThanOrEqual(2.5);
-    expect(price('moonshotai/kimi-k3').usdOut).toBeGreaterThanOrEqual(14);
+    expect(price('moonshotai/kimi-k3.1-pro').usdIn).toBeGreaterThanOrEqual(1.9);
+    expect(price('moonshotai/kimi-k3.1-pro').usdOut).toBeGreaterThanOrEqual(9.5);
     expect(price('deepseek/deepseek-v4-pro-0813').usdOut).toBeGreaterThanOrEqual(3);
     expect(price('deepseek/deepseek-v4.1-flash').usdOut).toBeGreaterThanOrEqual(0.78);
-    expect(price('qwen/qwen3.8-27b').usdOut).toBeGreaterThanOrEqual(2.33);
+    expect(price('qwen/qwen4-35b-a3b').usdOut).toBeGreaterThanOrEqual(0.36);
   });
 });

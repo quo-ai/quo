@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { costToMillicredits, CREDIT_USD, estimateCost, getCloudModel, isFreeModel, thinkingCap } from './cloudModels.js';
+import { countryOf, REGION_MESSAGE, servedIn } from './regions.js';
 import { MILLI, getBalance, reserveCredits, settleCredits } from './credits.js';
 import { getDb } from './db.js';
 import { config, features, SETUP_MESSAGES } from './env.js';
@@ -78,15 +79,18 @@ export async function handleChat(request: Request): Promise<Response> {
   const body = await readJson<ChatRequest>(request, MAX_REQUEST_BYTES);
   const model = getCloudModel(body.model ?? '');
   if (!model) throw new HttpError(400, 'unknown_model', 'That model isn’t available.');
-  if (!isFreeModel(model) && !features.accounts) throw new HttpError(503, 'setup_required', SETUP_MESSAGES.paidModels);
-  const agent = body.agent ? parseAgent(body.agent, model) : null;
+  const country = countryOf(request);
+  if (!servedIn(model.id, country)) throw new HttpError(403, 'region_unavailable', REGION_MESSAGE);
+  const free = isFreeModel(model, country);
+  if (!free && !features.accounts) throw new HttpError(503, 'setup_required', SETUP_MESSAGES.paidModels);
+  const agent = body.agent ? parseAgent(body.agent, model, free) : null;
   const history = agent ? validateAgentMessages(body.messages) : validateMessages(body.messages, model);
   // Code mode: the server's own instructions go first; the app can't supply or drop them.
   const messages: ChatMessage[] = agent ? [{ role: 'system', content: agent.prompt }, ...history] : history;
   // Thinking: the level asked for, as far as this model has it (the app only offers real ones, and the server checks). Code
   // mode leaves it to the model; the summariser asks for as little as it can.
   const level: ThinkLevel = agent ? (agent.role === 'summarize' ? 'quick' : 'auto') : isLevel(body.thinking) ? body.thinking : typeof body.thinking === 'boolean' ? levelFromLegacy(body.thinking) : defaultLevel(model.thinking);
-  const reasoning = reasoningParam(model.thinking, level, thinkingCap(model));
+  const reasoning = reasoningParam(model.thinking, level, thinkingCap(model, country));
 
   const db = await getDb();
   const identity = await identify(db, request);
@@ -118,15 +122,15 @@ export async function handleChat(request: Request): Promise<Response> {
   let searchesAllowed = 0;
   let searchCost = 0;
   // Past the day's free budget the free model is paid with credits, like any other, by those who have them.
-  const overBudget = isFreeModel(model) && (await freeBudgetReached(db));
-  const freeTake = isFreeModel(model) && !overBudget ? await takeFree(db, lightAgent ? codeKeys : freeKeys, lightAgent ? codeLimits : freeLimits) : null;
+  const overBudget = free && (await freeBudgetReached(db));
+  const freeTake = free && !overBudget ? await takeFree(db, lightAgent ? codeKeys : freeKeys, lightAgent ? codeLimits : freeLimits) : null;
   if (freeTake?.ok) {
     mode = 'free';
     if (freeTake.firstToday && !lightAgent) void noteCost(db, 'people:free');
     if (wantsWeb && (await takeFreeMessage(db, webKeys, webLimits))) searchesAllowed = FREE_SEARCHES_PER_REPLY;
   } else {
     if (!identity.userId) {
-      throw isFreeModel(model)
+      throw free
         ? overBudget ? new HttpError(429, 'free_budget', FREE_BUDGET_MESSAGE) : lightAgent ? new HttpError(429, 'free_code_limit', FREE_CODE_LIMIT_MESSAGE) : new HttpError(429, 'free_limit', 'You’ve used today’s free cloud messages.')
         : new HttpError(401, 'sign_in_required', 'Sign in to use this model.');
     }
@@ -140,7 +144,7 @@ export async function handleChat(request: Request): Promise<Response> {
     const min = Math.ceil((estimateCost(model, inputTokens, MIN_OUTPUT_TOKENS) + searchCost) * RESERVE_MARGIN);
     const hold = await reserveCredits(db, identity.userId, want, min);
     if (!hold) {
-      throw isFreeModel(model)
+      throw free
         ? overBudget ? new HttpError(429, 'free_budget', FREE_BUDGET_MESSAGE) : lightAgent ? new HttpError(429, 'free_code_limit', FREE_CODE_LIMIT_MESSAGE) : new HttpError(429, 'free_limit', 'You’ve used today’s free cloud messages.')
         : new HttpError(402, 'insufficient_credits', 'You don’t have enough credits for this model.');
     }
@@ -239,7 +243,7 @@ export async function handleChat(request: Request): Promise<Response> {
           finish: usage?.finishReason ?? null,
           charged: toCharge(charged),
           balance: balance === null ? null : toCredits(balance),
-          freeRemaining: isFreeModel(model) && !lightAgent ? await freeRemaining(db, freeKeys, freeLimits).catch(() => null) : null,
+          freeRemaining: free && !lightAgent ? await freeRemaining(db, freeKeys, freeLimits).catch(() => null) : null,
           web: wantsWeb ? (!searchesAllowed ? 'limit' : usage?.searches ? 'searched' : 'not_needed') : null,
           webRemaining: mode === 'free' && wantsWeb ? await freeRemaining(db, webKeys, webLimits).catch(() => null) : null,
           ...(usage?.sources?.length ? { sources: usage.sources } : {}),
@@ -320,10 +324,10 @@ function serverEnvironment(input: unknown, model: NonNullable<ReturnType<typeof 
 }
 
 /** Code mode's setup, checked: an agent-capable paid model, and a known set of tools. */
-function parseAgent(input: NonNullable<ChatRequest['agent']>, model: NonNullable<ReturnType<typeof getCloudModel>>) {
+function parseAgent(input: NonNullable<ChatRequest['agent']>, model: NonNullable<ReturnType<typeof getCloudModel>>, free: boolean) {
   // The free model gets a small, capped Code mode; every other model needs to be one that can really work with tools.
-  const light = isFreeModel(model) && Boolean(model.agentLight);
-  if (!light && (!model.agent || isFreeModel(model))) throw new HttpError(400, 'agent_unsupported', 'This model can’t be used for Code mode. Choose one of the frontier models.');
+  const light = free && Boolean(model.agentLight);
+  if (!light && (!model.agent || free)) throw new HttpError(400, 'agent_unsupported', 'This model can’t be used for Code mode. Choose one of the frontier models.');
   if (light && (input.role === 'explore' || input.role === 'summarize')) throw new HttpError(400, 'agent_unsupported', 'Helpers and summaries come with the stronger models.');
   const requested = Array.isArray(input.tools) ? input.tools.filter((name): name is string => typeof name === 'string') : [];
   // A helper (role "explore") only ever gets the reading tools, whatever the app asks for: it cannot be handed more.

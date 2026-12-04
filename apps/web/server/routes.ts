@@ -5,6 +5,7 @@ import { handleReferral } from './referrals.js';
 import { handleChat } from './chat.js';
 import { handleImage } from './images.js';
 import { publicCatalog } from './cloudModels.js';
+import { countryOf } from './regions.js';
 import { errorResponse, HttpError, json } from './http.js';
 import { handleCronSyncCleanup } from './syncRetention.js';
 import { handleSyncPull, handleSyncPush, handleSyncReset, handleSyncSetup, handleSyncStatus } from './sync.js';
@@ -18,7 +19,8 @@ import { handleSyncPull, handleSyncPush, handleSyncReset, handleSyncSetup, handl
 type Handler = (request: Request) => Response | Promise<Response>;
 
 const ROUTES: Record<string, Handler> = {
-  'GET models': () => json(publicCatalog(), 200, { 'cache-control': 'public, max-age=300' }),
+  // Private: the list depends on the visitor's country (server/regions.ts), so no shared cache may keep one copy.
+  'GET models': request => json(publicCatalog(countryOf(request)), 200, { 'cache-control': 'private, max-age=300' }),
   'GET me': handleMe,
   'POST account/delete': handleAccountDelete,
   'POST auth/start': handleAuthStart,

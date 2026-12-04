@@ -26,6 +26,8 @@ export function FailureCard({ failure, offlineReady, signedIn, onAction, onRetry
       break;
     case 'setup_required':
       // Not an error in the app: this part of Quo isn't configured yet.
+    case 'region_unavailable':
+      // The model's maker doesn't serve this country (server/regions.ts); the free model there is one that does.
       actions = <><button className="btn btn-primary press" onClick={() => onAction('use-free')}>Use the free model</button>{offline}</>;
       break;
     case 'sign_in_required':

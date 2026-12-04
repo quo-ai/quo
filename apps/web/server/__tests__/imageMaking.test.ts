@@ -16,9 +16,9 @@ beforeAll(async () => {
 });
 
 const device = randomUUID();
-const make = (body: unknown, who = device) => handleApi(new Request('http://localhost/api/image', {
+const make = (body: unknown, who = device, more: Record<string, string> = {}) => handleApi(new Request('http://localhost/api/image', {
   method: 'POST',
-  headers: { 'content-type': 'application/json', 'x-quo-device': who, 'x-forwarded-for': '10.0.0.3', 'sec-fetch-site': 'same-origin' },
+  headers: { 'content-type': 'application/json', 'x-quo-device': who, 'x-forwarded-for': '10.0.0.3', 'sec-fetch-site': 'same-origin', ...more },
   body: JSON.stringify(body),
 }), 'image');
 const errorOf = async (response: Promise<Response>) => {
@@ -39,6 +39,16 @@ describe('making images in the cloud', () => {
   it('a change to an image goes to the model that takes a reference image', async () => {
     const answer = await make({ prompt: 'Make it night', edit: 'data:image/png;base64,iVBORw0KGgo=' }, randomUUID());
     expect(((await answer.json()) as { model: { id: string } }).model.id).toBe('google/gemini-3.1-flash-lite-image');
+  });
+
+  it('where the editing model’s maker doesn’t serve, makes new images but refuses changes, spending nothing', async () => {
+    const russia = { 'cf-ipcountry': 'RU' };
+    const visitor = randomUUID();
+    expect(await errorOf(make({ prompt: 'Make it night', edit: 'data:image/png;base64,iVBORw0KGgo=' }, visitor, russia))).toBe('region_unavailable');
+    const answer = await make({ prompt: 'A red fox in fresh snow at dawn, photographic' }, visitor, russia);
+    const body = (await answer.json()) as { model: { id: string }; freeRemaining: number };
+    expect(body.model.id).toBe('black-forest-labs/flux-3-image-klein');
+    expect(body.freeRemaining).toBe(1);
   });
 
   it('a change counts as two of the day’s free images, and is refused with a plain reason when only one is left', async () => {
