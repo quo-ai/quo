@@ -35,7 +35,7 @@ Code mode in the desktop app: the steps it took, a test run, and the changed fil
 
 ## Which models
 
-- **Offline, on your computer:** nothing leaves it. Models of 9B and up work best; Quo rates [Qwen3.5 9B](https://quo.computer/models/qwen3.5-9b/) and [Qwen3.8 27B](https://quo.computer/models/qwen3.8-27b/) Good for Code mode.
+- **Offline, on your computer:** nothing leaves it. Models of 9B and up work best; Quo rates [Qwen3.5 9B](https://quo.computer/models/qwen3.5-9b/) and [Qwen3.8 27B](https://quo.computer/models/qwen3.8-27b/) and [Qwen4 35B A3B](https://quo.computer/models/qwen4-35b-a3b/) Good for Code mode.
 - **Quo’s cloud models** that can use tools, including a free one with a small daily allowance. See [pricing](https://quo.computer/pricing/).
 - **Your own API key,** or [Claude Agent](https://quo.computer/claude-agent/) with your own Claude Code sign-in.
 

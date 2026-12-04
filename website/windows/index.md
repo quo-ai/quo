@@ -41,6 +41,7 @@ In the desktop app, Quo checks your device and suggests a model that runs well. 
 | [Qwen3.5 4B](https://quo.computer/models/qwen3.5-4b/) | Strong all-rounder with careful reasoning. Reads images. Best on a computer with a graphics card. | 3.5 GB | 8 GB |
 | [Qwen3.5 9B](https://quo.computer/models/qwen3.5-9b/) | A big step up in quality and reasoning. Reads images. Wants a graphics card with 8 GB or more, or 16 GB of memory. | 6.8 GB | 12 GB |
 | [Qwen3.8 27B](https://quo.computer/models/qwen3.8-27b/) | The most capable model here. Reads images. For computers with 32 GB or more of memory, or a high-end graphics card. | 17.4 GB | 32 GB |
+| [Qwen4 35B A3B](https://quo.computer/models/qwen4-35b-a3b/) | Qwen’s newest model, quick for its size: it uses only part of itself for each word. Reads images. For computers with 64 GB of memory. | 37 GB | 64 GB |
 | [Gemma 4 E2B](https://quo.computer/models/gemma-4-e2b/) | Google’s small multilingual model. Reads images and speaks 140+ languages. | 3.6 GB | 8 GB |
 | [Gemma 4 12B](https://quo.computer/models/gemma-4-12b/) | Google’s mid-size model: clear writing in 140+ languages. Reads images. Wants a graphics card with 8 GB or more, or 16 GB of memory. | 6.9 GB | 12 GB |
 | [Gemma 4 26B A4B](https://quo.computer/models/gemma-4-26b-a4b/) | Google’s larger model, quick for its size: it uses only part of itself for each word. Reads images. For computers with 24 GB or more of memory. | 15.4 GB | 24 GB |

@@ -120,6 +120,7 @@ Open models, downloaded once and kept on your device. Quo checks your hardware a
 | Gemma 4 12B (vision, thinking) | 6.9 GB | 16 GB computers, or an 8 GB graphics card | desktop | Apache 2.0 |
 | Gemma 4 26B A4B (vision, thinking) | 15.4 GB | 24 GB computers | desktop | Apache 2.0 |
 | Qwen3.8 27B (vision, thinking) | 17.4 GB | 32 GB computers | desktop | Apache 2.0 |
+| Qwen4 35B A3B (vision, thinking) | 37.0 GB | 64 GB computers | desktop | Apache 2.0 |
 
 The desktop app can also search Hugging Face and run almost any GGUF model. Full lists: [`apps/mobile/constants/models.ts`](apps/mobile/constants/models.ts) (phone) and [`apps/web/src/catalog.ts`](apps/web/src/catalog.ts) (web and desktop).
 

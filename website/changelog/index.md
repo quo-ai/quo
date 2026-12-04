@@ -1,8 +1,30 @@
 # What’s new in Quo
 
-Last updated 28 November 2026. Also on [GitHub](https://github.com/quo-ai/quo/blob/master/CHANGELOG.md).
+Last updated 4 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blob/master/CHANGELOG.md).
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+
+## Quo Desktop 1.8.0
+
+2026-12-04
+
+### Added
+
+- **Qwen4 35B A3B** — Qwen's newest model, in Models & storage for computers with 64 GB of memory. It reads images and thinks when asked, and it's quick for its size: only 3B of its weights work on each word. Qwen4 files from Hugging Face run too.
+
+### Improved
+
+- **llama.cpp 1.1.1** — the engine's newest release. Quo can run 12 more kinds of model from Hugging Face, among them Qwen4.
+- **Faster offline models in Quo Web** — the browser engine (wllama 4) wrote up to twice as fast in our test, on the processor. Safari now runs the larger browser models too: Gemma 4 E2B and Phi-4 Mini.
+- **Newer cloud models** — GPT-6.2 Astra and Sol, Claude Fable 5.2, Gemini 4 Carbon and Hydrogen, Qwen4 Max, GLM 5.4, Kimi K3.1 Pro and MiniMax M4, several cheaper than the models they replace. They're already in every version of Quo.
+
+### Changed
+
+- **Cloud models where they're offered** — a model maker's models are offered only in the countries that maker serves. Where GPT-6 Luna isn't offered, Qwen4 35B is the free model.
+
+### Fixed
+
+- **Security** — the app is built on Electron 44.12, with Chromium's latest fixes. The engine takes its settings only from Quo, never from `LLAMA_ARG_*` variables, and never turns on its own tools.
 
 ## Quo Desktop 1.7.3
 

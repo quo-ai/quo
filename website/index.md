@@ -107,6 +107,7 @@ Quo runs open models, downloaded once and kept on your device. It checks your ph
 | **Gemma 4 12B** Many languages, sees photos | 6.9 GB | 16 GB computers, or an 8 GB graphics card | Desktop | Apache 2.0 |
 | **Gemma 4 26B A4B** Quick for its size | 15.4 GB | 24 GB computers | Desktop | Apache 2.0 |
 | **Qwen3.8 27B** The most capable | 17.4 GB | 32 GB computers | Desktop | Apache 2.0 |
+| **Qwen4 35B A3B** Qwen’s newest | 37.0 GB | 64 GB computers | Desktop | Apache 2.0 |
 
 The phone apps and Quo Web also offer SmolLM3, and the phone apps Gemma 3 and others: see [every model and what it needs](https://quo.computer/models/). Speed depends on your device: on older phones, smaller models reply faster.
 

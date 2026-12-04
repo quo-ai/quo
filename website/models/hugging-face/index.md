@@ -1,6 +1,6 @@
 # Run any GGUF model from Hugging Face
 
-Besides its own list, the Quo desktop app can search Hugging Face and run almost any GGUF model on your computer, offline, with llama.cpp. It checks which models its engine can load (169 kinds of model) before anything downloads, and suggests a file that fits.
+Besides its own list, the Quo desktop app can search Hugging Face and run almost any GGUF model on your computer, offline, with llama.cpp. It checks which models its engine can load (181 kinds of model) before anything downloads, and suggests a file that fits.
 
 [Get the desktop app](https://quo.computer/#desktop)[Quo’s own models](https://quo.computer/models/)
 
@@ -24,7 +24,7 @@ Besides its own list, the Quo desktop app can search Hugging Face and run almost
 
 ### Which models can Quo run from Hugging Face?
 
-Any GGUF model whose kind the bundled llama.cpp loads (169 kinds at present). Quo checks before anything downloads and says when a model can’t run.
+Any GGUF model whose kind the bundled llama.cpp loads (181 kinds at present). Quo checks before anything downloads and says when a model can’t run.
 
 ### Does it work without the internet?
 

@@ -45,6 +45,7 @@ Gemma 4 26B A4B is released under Apache 2.0. The full terms are on [Google’s 
 - [Qwen3.5 4B](https://quo.computer/models/qwen3.5-4b/)
 - [Qwen3.5 9B](https://quo.computer/models/qwen3.5-9b/)
 - [Qwen3.8 27B](https://quo.computer/models/qwen3.8-27b/)
+- [Qwen4 35B A3B](https://quo.computer/models/qwen4-35b-a3b/)
 - [Gemma 4 E2B](https://quo.computer/models/gemma-4-e2b/)
 - [Gemma 4 12B](https://quo.computer/models/gemma-4-12b/)
 - [Llama 3.2 3B](https://quo.computer/models/llama-3.2-3b/)
