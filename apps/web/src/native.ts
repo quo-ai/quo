@@ -271,12 +271,22 @@ export interface DesktopAgent {
   clearRepos: () => Promise<NativeResult<unknown>>;
 }
 
+/** Where the desktop app's updates stand: `current` is the running version, `version` the new one. */
+export interface UpdateState {
+  state: 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'available' | 'error' | 'flathub' | 'off';
+  current: string;
+  version?: string | null;
+  percent?: number;
+}
+
 declare global {
   interface Window {
     quoDesktop?: {
       platform: string;
       version: string;
       appearance?: { set: (mode: 'system' | 'light' | 'dark', look: import('./styles/appearances').AppearanceName) => Promise<unknown> };
+      /** Settings → About (apps/desktop/src/updater.js). Apps before 1.8.1 lack it. */
+      updates?: { status: () => Promise<NativeResult<UpdateState>>; check: () => Promise<NativeResult<UpdateState>>; install: () => Promise<NativeResult<UpdateState>> };
       agent?: DesktopAgent;
       providers?: DesktopProviders;
       claude?: DesktopClaude;

@@ -6,6 +6,7 @@ import { agentBridge } from '../native';
 import { useSyncStatus } from '../sync';
 import type { ModelsTab } from './ModelsSheet';
 import { AppearancePicker } from './AppearancePicker';
+import { AppVersion } from './AppVersion';
 
 /** What a row of Settings opens. */
 export type SettingsTarget = { kind: 'models'; tab: ModelsTab } | { kind: 'memories' } | { kind: 'sync' } | { kind: 'account' } | { kind: 'pro' } | { kind: 'getapp' } | { kind: 'shortcuts' };
@@ -102,6 +103,7 @@ export function SettingsSheet({ account, installedCount, hasCloud, onOpen, onClo
           )}
 
           <div className="sheet-section-title">About</div>
+          <AppVersion />
           <Row icon={<Keyboard size={18} />} label="Keyboard shortcuts" detail="Everything you can do without the mouse" onClick={() => onOpen({ kind: 'shortcuts' })} />
           <Row icon={<MonitorDown size={18} />} label="Get the app" detail="Faster, and works with your own files" onClick={() => onOpen({ kind: 'getapp' })} />
         </div>

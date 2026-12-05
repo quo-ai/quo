@@ -228,6 +228,8 @@ Also uploaded: `latest.yml`, `latest-mac.yml`, `latest-linux.yml` and `*.blockma
 
 The GitHub repository must be public for the download links and auto-update to work without a token.
 
+The app checks for a new version at start-up unless Help → Check for Updates at Start-up is off, and whenever the person presses **Check for updates** in Settings → About, which also shows the version (`src/updater.js`, one controller for both). The page can only ask for the state, a check or the restart into a downloaded update; main checks, downloads and restarts. A Mac without a Developer ID signature gets the download page instead, and the Flathub build says Flathub keeps it up to date.
+
 You can also run the workflow manually (Actions → Desktop release → Run workflow). By default it only attaches the builds to the run, which is handy for testing. Tick "publish" to upload to a draft release instead.
 
 **Flathub** (`computer.quo.Quo`) gets its own build, made entirely from source: [flatpak/README.md](flatpak/README.md). Before tagging, add the version's `<release>` to `flatpak/computer.quo.Quo.metainfo.xml` (a test checks).

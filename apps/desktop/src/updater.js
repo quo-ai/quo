@@ -3,7 +3,8 @@
 // Auto-update from GitHub Releases (electron-updater reads the latest*.yml
 // files electron-builder publishes). Failures, e.g. offline, are only logged.
 // The check is the one thing Quo contacts by itself at start-up, so the person can
-// turn it off: Help → Check for Updates at Start-up (saved in updates.json).
+// turn it off: Help → Check for Updates at Start-up (saved in updates.json). Settings → About shows the version and
+// checks when asked, with the start-up check on or off (setupUpdates below).
 //
 // macOS installs an update only into an app with a Developer ID signature (Squirrel.Mac). The Mac app is ad-hoc signed
 // (no paid Apple membership), so there it downloads nothing: it says once per version that a new Quo is out, with a
@@ -74,39 +75,118 @@ async function tellAboutUpdate(info) {
 
 const warn = error => console.warn('[updater]', String(error?.message ?? error).split('\n')[0]);
 
-async function initAutoUpdates() {
-  if (!app.isPackaged || process.env.QUO_DISABLE_UPDATES === '1' || inFlatpak() || !readUpdateChecks()) return;
-  try {
-    const { autoUpdater } = require('electron-updater');
-    autoUpdater.logger = null;
-    const selfUpdate = await canSelfUpdate();
-    autoUpdater.autoDownload = selfUpdate;
-    if (!selfUpdate) autoUpdater.once('update-available', info => tellAboutUpdate(info).catch(warn));
-    // "Later" still installs the update the next time Quo quits.
-    autoUpdater.autoInstallOnAppQuit = true;
-    autoUpdater.on('error', warn);
-    autoUpdater.once('update-downloaded', async info => {
-      try {
-        const options = {
-          type: 'info',
-          buttons: ['Restart', 'Later'],
-          defaultId: 0,
-          cancelId: 1,
-          message: 'A new version of Quo is ready. Restart to update?',
-          detail: `Quo ${info.version} has been downloaded.`,
-        };
-        const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-        const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
-        if (response === 0) autoUpdater.quitAndInstall();
-      } catch (error) {
-        warn(error);
-      }
-    });
-    // Failed checks are reported through the 'error' event above.
-    autoUpdater.checkForUpdates().catch(() => {});
-  } catch (error) {
-    warn(error);
-  }
+/** Asks to restart into a downloaded update (after a check at start-up; one started in Settings shows a Restart button there). */
+async function askToRestart(info, install) {
+  const options = {
+    type: 'info',
+    buttons: ['Restart', 'Later'],
+    defaultId: 0,
+    cancelId: 1,
+    message: 'A new version of Quo is ready. Restart to update?',
+    detail: `Quo ${info.version} has been downloaded.`,
+  };
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+  if (response === 0) install();
 }
 
-module.exports = { initAutoUpdates, readUpdateChecks, writeUpdateChecks, hasDeveloperId, toldAbout, rememberTold };
+/**
+ * The one updater, for the check at start-up and the one the person starts in Settings → About. Its state is what the
+ * page shows: idle, checking, current (up to date), downloading (with a percent), ready (restart to finish), available
+ * (a Mac that can't update itself: the download page), error, or why there are no updates here: flathub, off.
+ * `load` gives electron-updater's autoUpdater and whether this build can install its own updates; `blocked` says why
+ * not to check at all.
+ */
+function updateController({ load, version, blocked, tell = tellAboutUpdate, ask = askToRestart }) {
+  let state = { state: 'idle' };
+  let byPerson = false;
+  let wired = null;
+  const wire = () =>
+    (wired ??= (async () => {
+      const { autoUpdater, selfUpdate } = await load();
+      autoUpdater.autoDownload = selfUpdate;
+      // "Later" still installs the update the next time Quo quits.
+      autoUpdater.autoInstallOnAppQuit = true;
+      autoUpdater.on('error', error => {
+        warn(error);
+        if (state.state === 'checking' || state.state === 'downloading') state = { state: 'error' };
+      });
+      autoUpdater.on('update-not-available', () => {
+        state = { state: 'current' };
+      });
+      autoUpdater.on('update-available', info => {
+        state = selfUpdate ? { state: 'downloading', version: info.version, percent: 0 } : { state: 'available', version: info.version };
+        // Checked in Settings, the page shows it; at start-up the person is told once per version.
+        if (!selfUpdate && !byPerson) tell(info).catch(warn);
+      });
+      autoUpdater.on('download-progress', progress => {
+        if (state.state === 'downloading') state = { ...state, percent: Math.max(0, Math.min(100, Math.round(Number(progress?.percent) || 0))) };
+      });
+      autoUpdater.on('update-downloaded', info => {
+        state = { state: 'ready', version: info.version };
+        if (!byPerson) ask(info, () => autoUpdater.quitAndInstall()).catch(warn);
+      });
+      return autoUpdater;
+    })());
+  const status = () => ({ ...(blocked() ? { state: blocked() } : state), current: version });
+  return {
+    status,
+    /** Checks GitHub for a newer version, unless one is already being checked, downloaded or ready. */
+    async check({ person = false } = {}) {
+      if (blocked() || ['checking', 'downloading', 'ready'].includes(state.state)) return status();
+      if (person) byPerson = true;
+      try {
+        const autoUpdater = await wire();
+        state = { state: 'checking' };
+        const result = await autoUpdater.checkForUpdates();
+        if (state.state === 'checking') state = result?.isUpdateAvailable ? { state: 'available', version: result.updateInfo?.version ?? null } : { state: 'current' };
+      } catch (error) {
+        warn(error);
+        state = { state: 'error' };
+      }
+      return status();
+    },
+    /** Restarts into the downloaded update; nothing happens before one is ready. */
+    async install() {
+      if (state.state === 'ready') (await wire()).quitAndInstall();
+      return status();
+    },
+  };
+}
+
+let controller = null;
+const updates = () =>
+  (controller ??= updateController({
+    load: async () => {
+      const { autoUpdater } = require('electron-updater');
+      autoUpdater.logger = null;
+      return { autoUpdater, selfUpdate: await canSelfUpdate() };
+    },
+    version: app.getVersion(),
+    blocked: () => (inFlatpak() ? 'flathub' : !app.isPackaged || process.env.QUO_DISABLE_UPDATES === '1' ? 'off' : null),
+  }));
+
+async function initAutoUpdates() {
+  if (readUpdateChecks()) await updates().check();
+}
+
+/** Settings → About: the page can ask for the state, to check, or to restart into a ready update. Nothing else, no arguments. */
+function setupUpdates() {
+  const { ipcMain } = require('electron');
+  const { trusted } = require('./trust');
+  const handle = (channel, task) =>
+    ipcMain.handle(channel, async event => {
+      if (!trusted(event)) return { error: { code: 'untrusted', message: 'Not allowed.' } };
+      try {
+        return { ok: await task() };
+      } catch (error) {
+        warn(error);
+        return { error: { code: 'failed', message: 'Something went wrong.' } };
+      }
+    });
+  handle('updates:status', () => updates().status());
+  handle('updates:check', () => updates().check({ person: true }));
+  handle('updates:install', () => updates().install());
+}
+
+module.exports = { initAutoUpdates, setupUpdates, updateController, readUpdateChecks, writeUpdateChecks, hasDeveloperId, toldAbout, rememberTold };

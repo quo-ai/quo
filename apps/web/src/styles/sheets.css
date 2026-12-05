@@ -49,6 +49,8 @@
 /* Settings: one row per place, each opening the sheet that does the job. */
 .settings-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 10px; border: 0; border-radius: var(--r-card); background: transparent; color: var(--ink); text-align: left; font: inherit; }
 .settings-row:hover { background: var(--sheet-2); }
+/* A row that only shows something (the app's version), with its own button. */
+.settings-row.static:hover { background: transparent; }
 .settings-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: var(--r-inner); background: var(--sheet-2); color: var(--indigo); }
 .settings-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .settings-label { font-size: var(--t-ui); font-weight: var(--w-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -16,7 +16,7 @@ const { CustomImageModels } = require('./images/custom');
 const { setupLocalApi } = require('./server/ipc');
 const { MIN_SIZE, loadWindowState, trackWindowState } = require('./windowState');
 const { buildMenu } = require('./menu');
-const { initAutoUpdates } = require('./updater');
+const { initAutoUpdates, setupUpdates } = require('./updater');
 const { runSmoke } = require('./smoke');
 const { windowIcon } = require('./appIcon');
 const { loadTheme, setupTheme, windowBackground } = require('./theme');
@@ -175,6 +175,7 @@ function start() {
   const { keys } = setupProviders();
   // Tool servers (MCP) the person added in mcp.json: off until turned on in a native dialog (mcp/).
   setupAgent({ web: setupWeb({ keys }), mcp: setupToolServers() });
+  setupUpdates();
   // Offered while claude/release.js says so (Anthropic's terms for running Claude Code in another product).
   if (claudeAgentOffered(app.isPackaged)) setupClaude();
   hasEngine = engineAvailable();
