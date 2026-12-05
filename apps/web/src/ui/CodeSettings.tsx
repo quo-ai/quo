@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react';
 import { isLocalCodeAllowed, ratingNote, setLocalCodeAllowed, useLocalCodeChoices } from '../agent/capability';
 import { recentProjects } from '../agent/session';
 import { allLocalModels } from '../catalog';
-import { STEP_CHOICES, setCodeSettings, useCodeSettings } from '../codeSettings';
+import { NO_STEP_LIMIT, STEP_CHOICES, setCodeSettings, useCodeSettings } from '../codeSettings';
 import { useCustomModels } from '../customModels';
 import { agentBridge, hasNativeEngine, unwrap, type CodeProject } from '../native';
 import type { DownloadState } from '../storage/downloads';
@@ -73,11 +73,11 @@ export function CodeSettings({ downloads }: { downloads: Record<string, Download
       )}
       <div className="sheet-section-title">Most steps in one reply</div>
       <div className="segmented" role="radiogroup" aria-label="Most steps in one reply">
-        {STEP_CHOICES.map(count => (
-          <button key={count} type="button" role="radio" aria-checked={settings.maxSteps === count} aria-selected={settings.maxSteps === count} onClick={() => setCodeSettings({ maxSteps: count })}>{count}</button>
+        {[...STEP_CHOICES, NO_STEP_LIMIT].map(count => (
+          <button key={count} type="button" role="radio" aria-checked={settings.maxSteps === count} aria-selected={settings.maxSteps === count} onClick={() => setCodeSettings({ maxSteps: count })}>{count === NO_STEP_LIMIT ? 'No limit' : count}</button>
         ))}
       </div>
-      <p className="note">Each step is one request to the model. A lower limit keeps a runaway reply cheap.</p>
+      <p className="note">Each step is one request to the model. A lower limit keeps a runaway reply cheap. With no limit, a reply runs until the model is done or you press Stop; Quo still stops one that repeats itself or keeps failing.</p>
 
       <div className="sheet-section-title">Project folders Quo remembers</div>
       {projects?.length === 0 && <p className="note">None yet. You choose a folder the first time you turn Code on.</p>}

@@ -149,6 +149,15 @@ describe('the agent loop', () => {
     expect(asked).toHaveLength(3);
     expect(MAX_STEPS).toBeGreaterThanOrEqual(20);
   });
+
+  it('with no limit, keeps going past every limit there was until the model is done', async () => {
+    const long = [...Array.from({ length: 200 }, (_, i) => reply({ toolCalls: [call(`c${i}`, 'list_directory', { path: `part-${i}` })], finish: 'tool_calls' })), reply({ content: 'All done.' })];
+    const { deps, asked } = script(long);
+    const outcome = await runAgent(user, { ...deps, maxSteps: Infinity });
+    expect(outcome.limited).toBe(false);
+    expect(outcome.text).toBe('All done.');
+    expect(asked).toHaveLength(201);
+  });
 });
 
 describe('models reached with the user’s own key', () => {

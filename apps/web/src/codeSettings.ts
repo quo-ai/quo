@@ -18,12 +18,13 @@ export interface CodeSettings {
   useNotes: boolean;
   /** Start every Code session in plan mode (read-only). */
   startInPlan: boolean;
-  /** The most steps a single reply may take. */
+  /** The most steps a single reply may take; NO_STEP_LIMIT (0): until the model is done, it repeats itself, keeps failing, or Stop. */
   maxSteps: number;
 }
 
 export const DEFAULT_CODE_SETTINGS: CodeSettings = { autoReadOnly: true, autoStart: true, creditQuo: true, allowPush: true, useNotes: true, startInPlan: false, maxSteps: 40 };
 export const STEP_CHOICES = [10, 20, 40, 80, 150] as const;
+export const NO_STEP_LIMIT = 0;
 
 const KEY = 'quo.codeSettings';
 
@@ -37,7 +38,7 @@ function read(): CodeSettings {
       allowPush: typeof saved.allowPush === 'boolean' ? saved.allowPush : DEFAULT_CODE_SETTINGS.allowPush,
       useNotes: typeof saved.useNotes === 'boolean' ? saved.useNotes : DEFAULT_CODE_SETTINGS.useNotes,
       startInPlan: typeof saved.startInPlan === 'boolean' ? saved.startInPlan : DEFAULT_CODE_SETTINGS.startInPlan,
-      maxSteps: STEP_CHOICES.includes(saved.maxSteps as (typeof STEP_CHOICES)[number]) ? (saved.maxSteps as number) : DEFAULT_CODE_SETTINGS.maxSteps,
+      maxSteps: STEP_CHOICES.includes(saved.maxSteps as (typeof STEP_CHOICES)[number]) || saved.maxSteps === NO_STEP_LIMIT ? (saved.maxSteps as number) : DEFAULT_CODE_SETTINGS.maxSteps,
     };
   } catch {
     return DEFAULT_CODE_SETTINGS;

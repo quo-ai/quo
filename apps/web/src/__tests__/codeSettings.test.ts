@@ -32,4 +32,14 @@ describe('Code mode settings', () => {
     localStorage.setItem('quo.codeSettings', '{broken');
     expect((await fresh()).codeSettings().maxSteps).toBe(40);
   });
+
+  it('keep "No limit" for the steps in a reply, and nothing else outside the choices', async () => {
+    const { NO_STEP_LIMIT } = await fresh();
+    localStorage.setItem('quo.codeSettings', JSON.stringify({ maxSteps: NO_STEP_LIMIT }));
+    expect((await fresh()).codeSettings().maxSteps).toBe(0);
+    for (const bad of [-1, 5, null, '0', 1e9]) {
+      localStorage.setItem('quo.codeSettings', JSON.stringify({ maxSteps: bad }));
+      expect((await fresh()).codeSettings().maxSteps, String(bad)).toBe(40);
+    }
+  });
 });

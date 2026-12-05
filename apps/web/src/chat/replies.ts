@@ -113,7 +113,8 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
   let helperCost = 0;
   const outcome = await runAgent(conversation, {
     signal,
-    maxSteps: light ? Math.min(maxSteps, FREE_CODE_STEPS) : maxSteps,
+    // No limit (0) runs until the model is done; the free model keeps its own small one (the server holds to it too).
+    maxSteps: light ? Math.min(maxSteps || FREE_CODE_STEPS, FREE_CODE_STEPS) : maxSteps || Infinity,
     askModel: ask(),
     // A long session is written up by the model rather than forgotten. Not for offline models: a small one writes a poor report.
     ...(choice.kind === 'local' || light
