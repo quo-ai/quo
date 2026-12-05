@@ -4,6 +4,19 @@ Last updated 5 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blo
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Quo Desktop 1.8.1
+
+2026-12-05
+
+### Added
+
+- **Version and updates in Settings** — Settings → About shows which version of Quo you have, with a Check for updates button that works whether or not Quo checks at start-up. It shows the download, then a Restart button.
+- **No limit on steps in Code mode** — Code settings → Most steps in one reply has No limit: a reply runs until the model is done, or you press Stop. Quo still stops a reply that repeats itself or keeps failing.
+
+### Fixed
+
+- **Claude Agent's Thinking in Code mode** — you can choose how much Claude thinks in Code mode too, from Low to Max. Before, Code mode always used Claude Code's default.
+
 ## Quo Desktop 1.8.0
 
 2026-12-05
