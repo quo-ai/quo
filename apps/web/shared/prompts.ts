@@ -25,8 +25,13 @@ const WRITING = [
   '- Use a technical term only when the user does, or explain it the first time.',
   '- Say each thing once. No filler, hype or stock phrases ("delve", "seamless", "robust", "it’s worth noting"), no "not X, but Y" framing, and no emoji unless the user uses them.',
 ];
-/** The same, for a model with a small memory. */
-const WRITING_SHORT = 'Write plainly: the answer first, short sentences, common words. No filler, no closing summary, no offer to do more.';
+/**
+ * The same, for a model with a small memory. It asks for plain words and no closing offer, but not for short answers or the
+ * answer first: on Qwen3.5 0.8B (the browser's first model) that wording cut right answers to plain questions from 42 in 50
+ * to 29, and other short-answer wordings to 33 (llama.cpp b12977, Quo's prompt and sampling, 5 questions x 10 seeds, 5 Dec
+ * 2026). On Qwen3.5 2B this line does as well (47 in 50 against 46); answers run a little longer.
+ */
+const WRITING_SHORT = 'Write plainly, in common words. Do not add a closing summary or an offer to do more.';
 /** For anything the model writes into files. */
 const MAKING = '- Write the same way in what you make: comments, commit messages, documentation, and the text in pages and apps.';
 
