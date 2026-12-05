@@ -41,10 +41,10 @@
 </div></header>
 <main id="main" class="doc">
 <h1>What’s new in Quo</h1>
-<p class="meta">Last updated 4 December 2026. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>
+<p class="meta">Last updated 5 December 2026. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>
 <p>Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (<code>desktop-v*</code> tags); the phone app has its own numbers. The format follows <a href="https://keepachangelog.com/en/1.0.0/">Keep a Changelog</a>.</p>
 <h2 id="desktop-1-8-0">Quo Desktop 1.8.0</h2>
-<p class="meta">2026-12-04</p>
+<p class="meta">2026-12-05</p>
 <h3>Added</h3>
 <ul>
 <li><strong>Qwen4 35B A3B</strong> — Qwen's newest model, in Models &amp; storage for computers with 64 GB of memory. It reads images and thinks when asked, and it's quick for its size: only 3B of its weights work on each word. Qwen4 files from Hugging Face run too.</li>
@@ -53,6 +53,7 @@
 <ul>
 <li><strong>llama.cpp 1.1.1</strong> — the engine's newest release. Quo can run 12 more kinds of model from Hugging Face, among them Qwen4.</li>
 <li><strong>Faster offline models in Quo Web</strong> — the browser engine (wllama 4) wrote up to twice as fast in our test, on the processor. Safari now runs the larger browser models too: Gemma 4 E2B and Phi-4 Mini.</li>
+<li><strong>Better answers from the smallest offline models</strong> — Quo no longer asks offline models for short answers, which made the smallest ones guess. In our test, Qwen3.5 0.8B got 42 of 50 plain questions right instead of 29; its answers are a little longer.</li>
 <li><strong>Newer cloud models</strong> — GPT-6.2 Astra and Sol, Claude Fable 5.2, Gemini 4 Carbon and Hydrogen, Qwen4 Max, GLM 5.4, Kimi K3.1 Pro and MiniMax M4, several cheaper than the models they replace. They're already in every version of Quo.</li>
 </ul>
 <h3>Changed</h3>

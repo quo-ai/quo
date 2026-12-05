@@ -29,7 +29,7 @@ it('ships the document reader with pdf.js’s text build only', () => {
   }
 });
 
-it('keeps the Flatpak in step with the pinned engines, the app’s version and its own files', () => {
+it('keeps the Flatpak consistent: engines no newer than the app’s, a version it has reached, and its own files', () => {
   const root = path.join(__dirname, '..');
   const read = file => fs.readFileSync(path.join(root, file), 'utf8');
   const manifest = read('flatpak/computer.quo.Quo.yml');
@@ -37,15 +37,20 @@ it('keeps the Flatpak in step with the pinned engines, the app’s version and i
   const desktop = read('flatpak/computer.quo.Quo.desktop');
   const lock = JSON.parse(read('engine.lock.json'));
 
-  // The engines built from source are the releases engine.lock.json pins (apps/desktop/flatpak/README.md).
-  assert.ok(manifest.includes(`/llama.cpp/archive/refs/tags/${lock.release}.tar.gz`), `llama.cpp ${lock.release}`);
-  assert.ok(manifest.includes(`-DLLAMA_BUILD_NUMBER=${lock.release.replace(/^b/, '')} `), 'llama.cpp build number');
-  const short = lock.images.release.split('-').at(-1);
-  assert.match(manifest, new RegExp(`/stable-diffusion\\.cpp/archive/${short}[0-9a-f]{33}\\.tar\\.gz`), `stable-diffusion.cpp ${short}`);
+  // The manifest is updated by hand (Flathub's rules: apps/desktop/flatpak/README.md), so it may trail the app: its
+  // llama.cpp is one release, named the same way twice, and never newer than the one engine.lock.json pins.
+  const archive = /\/llama\.cpp\/archive\/refs\/tags\/b(\d+)\.tar\.gz/.exec(manifest)?.[1];
+  const buildNumber = /-DLLAMA_BUILD_NUMBER=(\d+) /.exec(manifest)?.[1];
+  assert.ok(archive && buildNumber, 'the manifest names a llama.cpp release and its build number');
+  assert.equal(archive, buildNumber, 'the llama.cpp archive and build number are the same release');
+  assert.ok(Number(archive) <= Number(lock.release.replace(/^b/, '')), `the Flatpak's llama.cpp b${archive} is newer than engine.lock.json's ${lock.release}`);
+  assert.match(manifest, /\/stable-diffusion\.cpp\/archive\/[0-9a-f]{40}\.tar\.gz/, 'stable-diffusion.cpp at a commit');
 
-  // Flathub shows the metainfo's releases: the version being built must be one of them.
+  // Flathub shows the metainfo's releases: the newest is a version the app has reached.
   const { version } = JSON.parse(read('package.json'));
-  assert.ok(metainfo.includes(`<release version="${version}"`), `the metainfo needs a <release version="${version}">`);
+  const newest = /<release version="([\d.]+)"/.exec(metainfo)?.[1];
+  const order = v => v.split('.').map(Number).reduce((sum, part) => sum * 1000 + part, 0);
+  assert.ok(newest && order(newest) <= order(version), `the metainfo's newest release (${newest}) is not newer than the app (${version})`);
 
   // One app ID everywhere, and the launcher the desktop file starts.
   assert.match(manifest, /^id: computer\.quo\.Quo$/m);

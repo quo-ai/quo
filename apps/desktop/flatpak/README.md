@@ -15,8 +15,10 @@ Flathub builds open-source apps entirely from source, with no network during the
 3. **Quo Web and the desktop app** from npm's offline cache (`generated-sources.json`, written by `sources.sh` from both
    lockfiles), then electron-builder's unpacked Linux build into `/app/quo`, started by `zypak-wrapper`.
 
-When `engine.lock.json` changes, change the archive URLs, checksums and build number here too
-(`test/packaging.test.js` checks they match).
+The manifest is updated by hand (Flathub doesn't accept AI-written manifests), so it may trail `engine.lock.json`
+and the app's version: a desktop release never waits for it. To catch up, change the archive URLs, checksums and build
+number here to the lock's releases, and add the version's `<release>` to the metainfo. `test/packaging.test.js` checks
+that the pins agree with each other and are never newer than the app's.
 
 ## What differs inside Flatpak
 
