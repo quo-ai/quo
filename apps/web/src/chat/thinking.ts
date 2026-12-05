@@ -1,5 +1,13 @@
 import type { ThinkChoice, ThinkLevel } from '../../shared/thinking';
 import type { ModelChoice } from '../models';
+import { isClaudeAgent } from '../providers/claudeAgent';
+
+/**
+ * Whether the Thinking choice applies in Code mode too. Code mode leaves thinking to the model (Quo's cloud models: the
+ * server's choice; own keys: a provider's thinking across tool calls needs keeping that the loop doesn't do), except for
+ * Claude Agent: Claude Code keeps its own thinking between tool calls and takes the person's effort as it is.
+ */
+export const thinkingInCode = (choice: ModelChoice | null): boolean => choice?.kind === 'own' && isClaudeAgent(choice.provider);
 
 /**
  * What the person can choose for Thinking with this model. Quo's cloud models say which levels they really have (some

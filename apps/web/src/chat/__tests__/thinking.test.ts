@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultLevel, levelsFor, reasoningParam, type ThinkingSpec } from '../../../shared/thinking';
-import { defaultThinking, LEVEL_LABEL, nextLevel, thinkingLevels, wireThinking } from '../thinking';
+import { defaultThinking, LEVEL_LABEL, nextLevel, thinkingInCode, thinkingLevels, wireThinking } from '../thinking';
 
 // Real shapes, from OpenRouter's description of these models (19 Oct 2026).
 const CLAUDE: ThinkingSpec = { mandatory: true, efforts: ['low', 'medium', 'high', 'xhigh', 'max'], off: false, defaultOn: true, default: 'high' };
@@ -111,5 +111,15 @@ describe('the choices in the app', () => {
     expect(nextLevel(['off', 'auto', 'deep'], 'off')).toBe('auto');
     expect(nextLevel(['off', 'auto', 'deep'], 'deep')).toBe('off');
     expect(nextLevel(['quick', 'auto'], 'off')).toBe('quick');
+  });
+});
+
+describe('Thinking in Code mode', () => {
+  it('stays a choice only with Claude Agent, which keeps its own thinking between tool calls', () => {
+    const own = (id: string) => ({ kind: 'own', provider: { id, name: id, protocol: id === 'claude-agent' ? 'claude-agent' : 'anthropic', baseUrl: '', usage: true }, model: { id: `${id}:m`, provider: id, apiModel: 'm', name: 'M', agent: true, thinking: ['auto', 'max'] } }) as never;
+    expect(thinkingInCode(own('claude-agent'))).toBe(true);
+    expect(thinkingInCode(own('anthropic'))).toBe(false);
+    expect(thinkingInCode({ kind: 'cloud', model: { id: 'anthropic/claude-opus-5.5' } } as never)).toBe(false);
+    expect(thinkingInCode(null)).toBe(false);
   });
 });

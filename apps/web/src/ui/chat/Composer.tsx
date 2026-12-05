@@ -4,6 +4,7 @@ import { ACCEPT_DOCUMENTS, ACCEPT_IMAGES } from '../../attachments';
 import type { Attachment } from '../../chat/types';
 import { localEngine } from '../../engine/localEngine';
 import { isClaudeAgent } from '../../providers/claudeAgent';
+import { thinkingInCode } from '../../chat/thinking';
 import type { ModelChoice } from '../../models';
 import { AttachmentChips } from '../Attachments';
 import { CodeChip } from '../CodeChip';
@@ -229,7 +230,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               onRemove={codeMode.end}
             />
           )}
-          {thinkingLevels.length > 1 && !code && <ThinkingMenu levels={thinkingLevels} value={thinking} onChange={onThinking} disabled={busy} local={choice?.kind === 'local'} hints={choice?.kind === 'own' ? choice.model.thinkingHints : undefined} />}
+          {thinkingLevels.length > 1 && (!code || thinkingInCode(choice)) && <ThinkingMenu levels={thinkingLevels} value={thinking} onChange={onThinking} disabled={busy} local={choice?.kind === 'local'} hints={choice?.kind === 'own' ? choice.model.thinkingHints : undefined} />}
           <span className={`engine-note${status === 'loading' || voice.state === 'transcribing' ? ' working' : ''}`}>
             {voice.state === 'recording' ? `Listening… ${Math.floor(voice.seconds / 60)}:${String(voice.seconds % 60).padStart(2, '0')}`
               : voice.state === 'transcribing' ? (voice.download !== null ? `Getting the speech model… ${Math.round(voice.download * 100)}%` : 'Turning speech into text…')

@@ -53,13 +53,15 @@ export interface ReplyTarget {
   onContext?: (tokens: number, exact: boolean) => void;
   /** The chat this reply belongs to (Code mode says when web search changed between its messages: webChange.ts). */
   chatId?: string;
+  /** The person's Thinking choice; Code mode passes it on only where it applies (thinkingInCode in chat/thinking.ts). */
+  thinking?: ThinkChoice;
 }
 
 /** How much of a conversation to send a model whose window is `model.contextTokens`: about 70% of it, in characters. */
 const contextChars = (model: OwnModel): number => Math.min(CONTEXT_CHARS, Math.round((model.contextTokens ?? 128_000) * 3 * 0.7));
 
 /** Code mode: the model works on the project with the desktop app's tools until it has nothing left to do. Returns how many files it changed. */
-export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoice, code: CodeSession | null, signal: AbortSignal, { prior, update, setStatus, onContext, chatId }: ReplyTarget, folder?: (FolderOpener & { web?: boolean; webSessionId?: string })): Promise<number> {
+export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoice, code: CodeSession | null, signal: AbortSignal, { prior, update, setStatus, onContext, chatId, thinking }: ReplyTarget, folder?: (FolderOpener & { web?: boolean; webSessionId?: string })): Promise<number> {
   // Without a folder yet the model has one tool, open_project, and decides from the message whether it needs it; once a
   // folder is open (now or mid-reply) everything below follows the session.
   let session = code;
@@ -97,6 +99,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       onText,
       ...(extra.role === 'summarize' ? {} : { environment: environmentFor(choice) }),
       ...(extra.role ? {} : { toolServers }),
+      ...(thinking ? { effort: thinking } : {}),
       ...extra,
     };
   };
