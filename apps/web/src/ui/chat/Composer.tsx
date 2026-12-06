@@ -251,7 +251,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               : voice.state === 'transcribing' ? (voice.download !== null ? `Getting the speech model… ${Math.round(voice.download * 100)}%` : 'Turning speech into text…')
               : status === 'loading' ? 'Loading model…'
               : cloud ? <><span className="where" data-where="cloud">In the cloud</span>{freeLeft !== null && <span className="engine-fact">{freeLeft} free today</span>}</>
-                : choice?.kind === 'own' ? <span className="where" data-where="own" title={`Sent to ${destination}`}>{isClaudeAgent(choice.provider) ? 'With your Claude plan' : `With your ${choice.provider.name} key`}</span>
+                : choice?.kind === 'own' ? (isClaudeAgent(choice.provider) ? '' : <span className="where" data-where="own" title={`Sent to ${destination}`}>{`With your ${choice.provider.name} key`}</span>)
                 : choice ? <span className="where" data-where="device" title={info?.gpuMissing ? 'Your computer has a graphics card, but this model is running on the processor, which is much slower. A graphics driver may be missing.' : info?.device ?? undefined}>{info?.gpu ? 'On your graphics card' : info?.gpuMissing ? 'On your processor' : 'On this device'}</span> : ''}
           </span>
           <span className="spacer" />
