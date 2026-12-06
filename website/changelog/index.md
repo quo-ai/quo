@@ -4,6 +4,14 @@ Last updated 6 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blo
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Quo Desktop 1.8.5
+
+2026-12-06
+
+### Fixed
+
+- **Quo starts again in Linux sandboxes and containers** — 1.8.4 didn't start where the AppImage runs without FUSE inside a sandbox with its own process space (bubblewrap, for example). It does again, and keeps 1.8.4's fix for opening Quo a second time.
+
 ## Quo Desktop 1.8.4
 
 2026-12-06
