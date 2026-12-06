@@ -4,6 +4,14 @@ Last updated 6 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blo
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Quo Desktop 1.8.4
+
+2026-12-06
+
+### Fixed
+
+- **Linux AppImage without FUSE** — opening Quo a second time no longer breaks the Quo already open. Claude Agent said "Cannot find module", and offline models and parts of the app could fail the same way. Quo now runs from its own copy of its files, which a second launch can't remove.
+
 ## Quo Desktop 1.8.3
 
 2026-12-06
