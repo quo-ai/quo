@@ -1,7 +1,7 @@
 import { addSource, pickSources, type WebSource } from '../../shared/webSources';
 import { describeDone, describeRunning } from './describe';
 import { READ_ONLY_TOOLS } from '../../shared/agentTools';
-import { previousReport, originalGoal, splitForSummary, transcriptOf, withSummary } from './summarize';
+import { fileLists, KEEP, previousReport, originalGoal, splitForSummary, TRANSCRIPT_CHARS, transcriptOf, withSummary } from './summarize';
 import type { AgentMessage, AgentStep, StepReply, ToolCall, ToolResult } from './types';
 
 /**
@@ -172,6 +172,19 @@ export function parseArguments(raw: string): Record<string, unknown> | null {
 
 const SUMMARY_AT = 0.8; // of the window
 const SUMMARY_RETRY_ROUNDS = 4;
+/** Of the window: the most kept word for word beside a report (up to KEEP), and the record a report is written from. */
+const KEEP_SHARE = 0.1;
+const TRANSCRIPT_SHARE = 0.25;
+const TRANSCRIPT_MAX = 400_000;
+/** After the provider said a request was too long, the next aims at this share of what was sent (OpenCode shrinks the same way). */
+const SHRINK = 0.7;
+
+/** A provider's or Quo's own answer that the conversation no longer fits the model. */
+export function isTooLong(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  if (code === 'too_long' || code === 'context_full' || code === 'context_length_exceeded') return true;
+  return typeof message === 'string' && /too long|context length|context window|maximum context|context_length|exceeds? the (?:model'?s? )?(?:context|maximum)|too many tokens|n_ctx/i.test(message);
+}
 /** Room kept free in a known window: the system prompt, the tool list and the reply. */
 export const WINDOW_RESERVE = 16_000;
 /** Characters to a token until the provider has counted (code and JSON run about 3), and the range a count may set. */
@@ -191,25 +204,34 @@ export const measuredRatio = (chars: number, tokens: number): number => Math.min
 
 const sizeOf = (messages: AgentMessage[]) => messages.reduce((sum, m) => sum + m.content.length + (m.role === 'assistant' ? (m.tool_calls ?? []).reduce((total, call) => total + call.function.arguments.length, 0) : 0), 0);
 
-/** The conversation with its middle written up, when it is long enough to need it; null when it isn't (yet); 'failed' when the report failed. */
-async function condense(messages: AgentMessage[], deps: AgentDeps, limit: number, steps: AgentStep[], show: () => void): Promise<AgentMessage[] | 'failed' | null> {
+/**
+ * The conversation with its middle written up, when it is long enough to need it (or `force`d: the provider said it was
+ * too long); null when it isn't (yet); 'failed' when the report failed. The newest steps kept word for word and the
+ * record the report is written from both grow with the window, within limits.
+ */
+async function condense(messages: AgentMessage[], deps: AgentDeps, limit: number, steps: AgentStep[], show: () => void, force = false): Promise<AgentMessage[] | 'failed' | null> {
   // Counted from the person's last message: the earlier chat isn't what a report would shorten (fitMessageCount drops it).
   const manyMessages = deps.maxMessages !== undefined && messages.length - lastUserIndex(messages) >= deps.maxMessages * SUMMARY_AT;
-  if (sizeOf(messages) < limit * SUMMARY_AT && !manyMessages) return null;
-  const split = splitForSummary(messages);
+  if (!force && sizeOf(messages) < limit * SUMMARY_AT && !manyMessages) return null;
+  // Refused as too long, the conversation is what didn't fit: what's kept is measured against it, not the window.
+  const keep = { chars: Math.min(KEEP.chars, Math.round((force ? Math.min(limit, sizeOf(messages)) : limit) * KEEP_SHARE)), messages: deps.maxMessages ? Math.min(KEEP.messages, Math.floor(deps.maxMessages * KEEP_SHARE * 2)) : KEEP.messages };
+  const split = splitForSummary(messages, keep);
   const user = split ? messages[split.userIndex] : null;
   if (!split || !user || user.role !== 'user') return null;
+  const previous = previousReport(user.content);
+  const budget = Math.min(TRANSCRIPT_MAX, Math.max(TRANSCRIPT_CHARS, Math.round(limit * TRANSCRIPT_SHARE)));
   const step: AgentStep = { id: `summary-${steps.length}`, tool: 'summary', status: 'running', title: 'Summarising the earlier work to save space…' };
   steps.push(step);
   show();
   try {
-    const report = (await deps.summarize!(transcriptOf(originalGoal(user.content), previousReport(user.content), split.middle))).trim();
+    const report = (await deps.summarize!(transcriptOf(originalGoal(user.content), previous, split.middle, budget))).trim();
     if (!report) throw new Error('empty');
     step.status = 'done';
     step.title = `Summarised ${split.middle.length} earlier messages to save space`;
-    step.detail = { kind: 'note', body: report };
+    const files = fileLists(split.middle, previous);
+    step.detail = { kind: 'note', body: [report, files].filter(Boolean).join('\n\n') };
     show();
-    return withSummary(messages, split, report);
+    return withSummary(messages, split, report, files);
   } catch {
     if (deps.signal.aborted) throw new Error('aborted');
     step.status = 'failed';
@@ -243,25 +265,31 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
     if (deps.signal.aborted) return { ...outcome, stopped: true };
     if (round >= maxSteps) return { ...outcome, limited: true, text: `I stopped after ${maxSteps} steps. Tell me to carry on, or raise the limit in Settings → Code mode.` };
 
-    let reply: StepReply;
+    let reply: StepReply | null = null;
     let sentChars = 0;
-    try {
-      if (deps.summarize && round >= nextSummary) {
-        // Checked every step, as one big read can fill the window; only a report that failed waits a few steps to try again.
-        const compacted = await condense(messages, deps, limit(), steps, show);
-        if (compacted === 'failed') nextSummary = round + SUMMARY_RETRY_ROUNDS;
-        else if (compacted) messages.splice(0, messages.length, ...compacted);
+    // A provider that says the request was too long (the count was off, or a window is smaller than listed) gets one more
+    // try, after the work is written up, or, failing that, with less old output: as pi, OpenCode and Claude Code do.
+    for (let attempt = 0; !reply; attempt++) {
+      try {
+        if (deps.summarize && (round >= nextSummary || attempt > 0)) {
+          // Checked every step, as one big read can fill the window; only a report that failed waits a few steps to try again.
+          const compacted = await condense(messages, deps, limit(), steps, show, attempt > 0);
+          if (compacted === 'failed') nextSummary = round + SUMMARY_RETRY_ROUNDS;
+          else if (compacted) messages.splice(0, messages.length, ...compacted);
+        }
+        const fitted = deps.maxMessages ? fitMessageCount(messages, deps.maxMessages) : messages;
+        // Only when the work couldn't be written up: stop and say so, rather than send what the route refuses.
+        if (deps.maxMessages && fitted.length > deps.maxMessages) return { ...outcome, limited: true, text: 'This reply got too long to send in one piece, so I stopped. Tell me to carry on.' };
+        const sent = trimToolOutput(fitted, attempt > 0 ? Math.min(limit(), Math.round(sentChars * SHRINK)) : limit());
+        sentChars = sizeOf(sent);
+        deps.onContext?.(estimateTokens(sent), false);
+        reply = await deps.askModel([...sent], (text, reasoning) => show(text, reasoning));
+      } catch (error) {
+        if (deps.signal.aborted) return { ...outcome, stopped: true };
+        if (attempt > 0 || !isTooLong(error)) throw error;
+        // What was sent didn't fit: measure from it from now on.
+        ratio = Math.min(ratio, measuredRatio(sentChars * SHRINK, Math.max(1, (deps.contextTokens ?? 0) - WINDOW_RESERVE)));
       }
-      const fitted = deps.maxMessages ? fitMessageCount(messages, deps.maxMessages) : messages;
-      // Only when the work couldn't be written up: stop and say so, rather than send what the route refuses.
-      if (deps.maxMessages && fitted.length > deps.maxMessages) return { ...outcome, limited: true, text: 'This reply got too long to send in one piece, so I stopped. Tell me to carry on.' };
-      const sent = trimToolOutput(fitted, limit());
-      sentChars = sizeOf(sent);
-      deps.onContext?.(estimateTokens(sent), false);
-      reply = await deps.askModel([...sent], (text, reasoning) => show(text, reasoning));
-    } catch (error) {
-      if (deps.signal.aborted) return { ...outcome, stopped: true };
-      throw error;
     }
     outcome.charged = Math.round((outcome.charged + reply.charged) * 100) / 100;
     outcome.balance = reply.balance ?? outcome.balance;
