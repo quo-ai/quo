@@ -4,6 +4,15 @@ Last updated 6 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blo
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Quo Desktop 1.8.6
+
+2026-12-06
+
+### Changed
+
+- **See what the model says and thinks while it works in Code mode** — what it writes between steps now shows in full, in order, instead of hidden inside a closed step; folding older steps no longer hides it. Its thinking shows as one line per step that opens to the rest (Quo's cloud models, your own keys and Claude Agent). The summary Quo writes when a long session gets too big can be opened on its step.
+- **No "With your Claude plan" note in the message box** — with Claude Agent chosen, the plan usage meter beside Send already shows it.
+
 ## Quo Desktop 1.8.5
 
 2026-12-06
