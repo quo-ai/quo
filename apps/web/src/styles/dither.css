@@ -88,7 +88,7 @@
 .typing .block { display: none; }
 
 /* While a reply is written, a block of dither follows its last word (ui/fresh.ts puts it there), or ends its code. */
-.caret, .msg.live .md:not(.muted) > .code:last-child code::after {
+.caret, .msg.live > .md:not(.muted) > .code:last-child code::after {
   content: ''; display: inline-block; width: 0.5em; height: 1.05em; margin-left: 3px; vertical-align: text-bottom;
   background: var(--made); mask: var(--dither-12) 0 0 / 8px 8px; animation: dither-breathe 0.9s step-end infinite;
 }
@@ -131,7 +131,7 @@
 /* Windows contrast themes paint every background the page's own colour: the dither is drawn in the text colour. */
 @media (forced-colors: active) {
   .typing .bar, .caret, .step-working, .reasoning.thinking summary::after, .engine-note.working::before, .chat-running,
-  .step.running :is(.step-row, summary)::after, .composer.busy::after, .msg.live .md:not(.muted) > .code:last-child code::after {
+  .step.running :is(.step-row, summary)::after, .composer.busy::after, .msg.live > .md:not(.muted) > .code:last-child code::after {
     background: CanvasText; forced-color-adjust: none;
   }
   .gen-frame::before, .progress-fill.working::after { display: none; }

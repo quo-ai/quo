@@ -19,7 +19,7 @@ export async function askOwnAgentModel(
   provider: ProviderInfo,
   model: OwnModel,
   messages: AgentMessage[],
-  options: { tools: string[]; project: string; platform: string; instructions?: { file: string; text: string } | null; /** A helper started by the task tool: read-only, with its own prompt. */ role?: 'explore' | 'worker' | 'summarize'; /** Told to the model: the date, the program, what it can do. */ environment?: Environment; /** Replaces the Code mode rules (a chat that only searches the web). */ system?: string; signal: AbortSignal; onText: (text: string) => void; /** From tool servers the person added (desktop). */ toolServers?: ToolServerTool[]; /** The person's Thinking choice: only Claude Agent takes it in Code mode (chat/thinking.ts), and never for the summary. */ effort?: ThinkChoice },
+  options: { tools: string[]; project: string; platform: string; instructions?: { file: string; text: string } | null; /** A helper started by the task tool: read-only, with its own prompt. */ role?: 'explore' | 'worker' | 'summarize'; /** Told to the model: the date, the program, what it can do. */ environment?: Environment; /** Replaces the Code mode rules (a chat that only searches the web). */ system?: string; signal: AbortSignal; onText: (text: string, reasoning?: string) => void; /** From tool servers the person added (desktop). */ toolServers?: ToolServerTool[]; /** The person's Thinking choice: only Claude Agent takes it in Code mode (chat/thinking.ts), and never for the summary. */ effort?: ThinkChoice },
 ): Promise<StepReply> {
   const platform: Platform = options.platform === 'win32' || options.platform === 'darwin' ? options.platform : 'linux';
   const project = options.project.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 60) || 'project';
@@ -28,7 +28,7 @@ export async function askOwnAgentModel(
   const reply = await chatWithProvider(
     provider,
     { model: model.apiModel, maxTokens: AGENT_MAX_TOKENS, signal: options.signal, tools: [...toolDefinitions(options.tools), ...toolServerDefinitions(options.role ? [] : toolServerTools(options.toolServers))], messages: [{ role: 'system', content: system }, ...messages], ...(options.role === 'summarize' ? { oneOff: true } : {}), ...(effort ? { effort } : {}) },
-    partial => options.onText(partial.content),
+    partial => options.onText(partial.content, partial.reasoning),
   );
-  return { content: reply.content, toolCalls: reply.toolCalls, finish: reply.finish, charged: 0, balance: null, usage: reply.usage, ...(reply.model ? { model: reply.model } : {}) };
+  return { content: reply.content, ...(reply.reasoning ? { reasoning: reply.reasoning } : {}), toolCalls: reply.toolCalls, finish: reply.finish, charged: 0, balance: null, usage: reply.usage, ...(reply.model ? { model: reply.model } : {}) };
 }

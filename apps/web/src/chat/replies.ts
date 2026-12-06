@@ -90,7 +90,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
   const platform = session?.info.platform ?? (typeof window !== 'undefined' ? window.quoDesktop?.platform : undefined) ?? 'linux';
   // Each request carries a fresh environment note (the clock moves, plan mode can be switched) for the models the app prompts;
   // Quo's own cloud models get the same from the server.
-  const options = (onText: (text: string) => void, extra: { tools?: string[]; role?: 'explore' | 'worker' | 'summarize' } = {}) => {
+  const options = (onText: (text: string, reasoning?: string) => void, extra: { tools?: string[]; role?: 'explore' | 'worker' | 'summarize' } = {}) => {
     const tools = toolsNow();
     return {
       tools,
@@ -105,7 +105,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       ...extra,
     };
   };
-  const ask = (extra: { tools?: string[]; role?: 'explore' | 'worker' | 'summarize' } = {}): ((messages: AgentMessage[], onText: (text: string) => void) => Promise<StepReply>) =>
+  const ask = (extra: { tools?: string[]; role?: 'explore' | 'worker' | 'summarize' } = {}): ((messages: AgentMessage[], onText: (text: string, reasoning?: string) => void) => Promise<StepReply>) =>
     choice.kind === 'own'
       ? (messages, onText) => askOwnAgentModel(choice.provider, choice.model, messages, options(onText, extra))
       : choice.kind === 'local'
@@ -149,12 +149,13 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       const tools = change ? CHANGE_HELPER_TOOLS.filter(tool => active.tools.includes(tool)) : READ_ONLY_TOOLS;
       return runSubagent(args, { askModel: ask({ tools, role: change ? 'worker' : 'explore' }), tools, runTool: (tool, toolArgs) => active.run(tool, toolArgs), signal, contextChars: windowChars, onCost: charged => (helperCost += charged), onProgress: progress });
     },
-    onUpdate: ({ steps, text }) => update({ content: text, steps }, false),
+    onUpdate: ({ steps, text, reasoning }) => update({ content: text, reasoning: reasoning || undefined, steps }, false),
     onContext,
   });
   if (choice.kind === 'cloud') applyUsage({ balance: outcome.balance, freeRemaining: null });
   update({
     content: outcome.text,
+    reasoning: outcome.reasoning || undefined,
     steps: outcome.steps,
     sources: outcome.sources.length ? outcome.sources : undefined,
     stopped: outcome.stopped || undefined,
@@ -179,7 +180,7 @@ export async function replyWithWeb(choice: OwnChoice | LocalChoice, sessionId: s
   let system = webSystemPrompt(compact ? 'local' : 'cloud', new Date().toLocaleDateString('en-CA')); // today on the person's clock, as 2026-10-19
   // What the user asked Quo to remember goes to offline models only, as in a plain offline chat.
   if (choice.kind === 'local') system += memoryPrompt(await listMemories().catch(() => []), Math.min(1500, Math.floor(choice.model.contextSize * 0.35)));
-  const options = (onText: (text: string) => void) => ({ tools: WEB_TOOLS, project: 'web', platform: 'linux', system, signal, onText });
+  const options = (onText: (text: string, reasoning?: string) => void) => ({ tools: WEB_TOOLS, project: 'web', platform: 'linux', system, signal, onText });
   const outcome = await runAgent(prior.filter(m => modelText(m)).map((m): AgentMessage => ({ role: m.role, content: modelText(m) })), {
     signal,
     maxSteps: 8,
@@ -188,10 +189,10 @@ export async function replyWithWeb(choice: OwnChoice | LocalChoice, sessionId: s
       : (messages, onText) => askLocalAgentModel(choice.model, messages, options(onText)),
     contextChars: choice.kind === 'own' ? contextChars(choice.model) : agentContextChars(choice.model.contextSize),
     runTool: (name, args) => runWebTool(sessionId, name, args, compact),
-    onUpdate: ({ steps, text }) => update({ content: text, steps }, false),
+    onUpdate: ({ steps, text, reasoning }) => update({ content: text, reasoning: reasoning || undefined, steps }, false),
     onContext,
   });
-  update({ content: outcome.text, steps: outcome.steps, sources: outcome.sources.length ? outcome.sources : undefined, stopped: outcome.stopped || undefined, ...(choice.kind === 'own' ? { usage: outcome.usage ?? undefined, served: outcome.model } : {}) }, true);
+  update({ content: outcome.text, reasoning: outcome.reasoning || undefined, steps: outcome.steps, sources: outcome.sources.length ? outcome.sources : undefined, stopped: outcome.stopped || undefined, ...(choice.kind === 'own' ? { usage: outcome.usage ?? undefined, served: outcome.model } : {}) }, true);
 }
 
 /** Whether the web search that was asked for ran (see CloudResult.web). */

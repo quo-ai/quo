@@ -84,6 +84,7 @@ describe('the loop and long sessions', () => {
     expect(afterwards[0].content).toMatch(/^Fix the login bug/);
     expect(afterwards.length).toBeLessThan(asked[asked.length - 1].length + 20);
     expect(result.steps.some(step => step.tool === 'summary' && step.status === 'done')).toBe(true);
+    expect(result.steps.find(step => step.tool === 'summary')?.detail).toEqual({ kind: 'note', body: 'Goal: login. Done: read f0-f5.' });
   });
 
   it('falls back to dropping old output when the report fails, and does not hammer the model', async () => {

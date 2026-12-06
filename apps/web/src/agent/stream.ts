@@ -12,17 +12,18 @@ import type { AgentMessage, StepReply } from './types';
 export async function askAgentModel(
   modelId: string,
   messages: AgentMessage[],
-  options: { tools: string[]; project: string; platform: string; instructions?: { file: string; text: string } | null; signal: AbortSignal; onText: (text: string) => void; /** A helper started by the task tool: read-only, with its own prompt. */ role?: 'explore' | 'worker' | 'summarize'; /** From tool servers the person added (desktop). */ toolServers?: ToolServerTool[] },
+  options: { tools: string[]; project: string; platform: string; instructions?: { file: string; text: string } | null; signal: AbortSignal; onText: (text: string, reasoning?: string) => void; /** A helper started by the task tool: read-only, with its own prompt. */ role?: 'explore' | 'worker' | 'summarize'; /** From tool servers the person added (desktop). */ toolServers?: ToolServerTool[] },
 ): Promise<StepReply> {
   const response = await apiFetch('chat', {
     body: { model: modelId, messages, agent: { tools: options.tools, project: options.project, platform: options.platform, environment: deviceInfo(), ...(options.role ? { role: options.role } : {}), ...(options.instructions ? { instructions: options.instructions } : {}), ...(options.toolServers?.length && !options.role ? { toolServers: options.toolServers } : {}) } },
     signal: options.signal,
   });
-  const reply: StepReply = { content: '', toolCalls: [], finish: null, charged: 0, balance: null };
+  const reply: StepReply = { content: '', reasoning: '', toolCalls: [], finish: null, charged: 0, balance: null };
   await readEvents(response, (event, payload) => {
     if (event === 'delta') {
       reply.content += (payload.c as string | undefined) ?? '';
-      options.onText(reply.content);
+      reply.reasoning += (payload.r as string | undefined) ?? '';
+      options.onText(reply.content, reply.reasoning);
     } else if (event === 'tool_calls') {
       reply.toolCalls = (payload.calls as StepReply['toolCalls']) ?? [];
       reply.finish = (payload.finish as string | null) ?? null;

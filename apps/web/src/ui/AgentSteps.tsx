@@ -1,7 +1,8 @@
-import { AlertCircle, Ban, ChevronRight, FilePlus, FileText, Folder, Globe, Link2, Pencil, Search, Square, Terminal, Download, Check, Circle } from 'lucide-react';
+import { AlertCircle, Ban, Brain, ChevronRight, FilePlus, FileText, Folder, Globe, Link2, Pencil, Search, Square, Terminal, Download, Check, Circle } from 'lucide-react';
 import { planFromText } from '../agent/plan';
 import type { AgentStep } from '../agent/types';
 import { formatElapsed, useElapsed } from './elapsed';
+import { Markdown } from './Markdown';
 
 const ICONS: Record<string, typeof FileText> = {
   list_directory: Folder,
@@ -32,6 +33,7 @@ function StepIcon({ step }: { step: AgentStep }) {
 /** A diff with the added and removed lines coloured, command output as terminal text; anything else is plain. */
 function Detail({ detail }: { detail: NonNullable<AgentStep['detail']> }) {
   if (detail.kind === 'plan') return <PlanList body={detail.body} />;
+  if (detail.kind === 'note') return <div className="step-note"><Markdown text={detail.body} muted /></div>;
   if (detail.kind === 'output') return <pre className="step-pre output">{detail.body}</pre>;
   return (
     <pre className="step-pre">
@@ -68,17 +70,38 @@ function PlanList({ body }: { body: string }) {
   );
 }
 
+/**
+ * A thought's title, when the model gave it one: some providers start each summary of their thinking with a bold line
+ * ("**Checking the tests**"), as OpenCode shows it. The rest is the body.
+ */
+export function thoughtTitle(text: string): { title: string; body: string } {
+  const trimmed = text.trim();
+  const match = /^\*\*([^*\n]+)\*\*(?:\r?\n\r?\n|$)/.exec(trimmed);
+  return match ? { title: match[1].trim(), body: trimmed.slice(match[0].length).trim() } : { title: '', body: trimmed };
+}
+
+/** What the model thought before a step: one line, opened for the rest. */
+function Thought({ text }: { text: string }) {
+  const { title, body } = thoughtTitle(text);
+  return (
+    <li className="step thought">
+      <details>
+        <summary aria-label={title ? `Thought process: ${title}` : 'Thought process'}><Brain size={14} /> <span className="step-title">{title || 'Thought process'}</span> <ChevronRight size={13} className="step-chev" /></summary>
+        <div className="step-note"><Markdown text={body || title} muted /></div>
+      </details>
+    </li>
+  );
+}
+
 function Row({ step, openByDefault = false }: { step: AgentStep; openByDefault?: boolean }) {
-  const more = step.detail || step.text;
   const elapsed = useElapsed(step.status === 'running');
   const clock = elapsed !== null && <span className="step-time" aria-label={`${formatElapsed(elapsed)} so far`}>{formatElapsed(elapsed)}</span>;
   return (
     <li className={`step ${step.status}`}>
-      {more ? (
+      {step.detail ? (
         <details open={openByDefault || undefined}>
           <summary><StepIcon step={step} /> <Title title={step.title} />{clock} <ChevronRight size={13} className="step-chev" /></summary>
-          {step.text && <p className="step-text">{step.text}</p>}
-          {step.detail && <Detail detail={step.detail} />}
+          <Detail detail={step.detail} />
         </details>
       ) : (
         <div className="step-row"><StepIcon step={step} /> <Title title={step.title} />{clock}</div>
@@ -104,26 +127,61 @@ export function foldSummary(steps: AgentStep[]): string {
   return `${plural(steps.length, 'earlier step')}${parts.length ? `: ${parts.join(', ')}` : ''}`;
 }
 
-/** Past this many steps, the older ones fold away and the latest few stay in view. */
+/** Past this many steps in a stretch, the older ones fold away and the latest few stay in view. */
 const FOLD_AFTER = 6;
 const KEEP = 3;
 
-/** What the coding agent did during a reply, one line each; open one for the diff or the output. */
+/** Steps from one thing the model said to the next. */
+export interface Stretch {
+  /** The step the model wrote something before (its words lead the stretch); none for steps before it said anything. */
+  said?: AgentStep;
+  steps: AgentStep[];
+}
+
+/** The steps in stretches, a new one wherever the model said something, so its words stay in view and only steps fold. */
+export function stretches(steps: AgentStep[]): Stretch[] {
+  const out: Stretch[] = [];
+  for (const step of steps) {
+    if (step.text || !out.length) out.push(step.text ? { said: step, steps: [] } : { steps: [] });
+    out[out.length - 1].steps.push(step);
+  }
+  return out;
+}
+
+/** A step, after what the model thought before it (the thought of the step that leads a stretch goes before its words). */
+const rowsOf = (steps: AgentStep[], said: AgentStep | undefined, openPlan: string | undefined) =>
+  steps.flatMap(step => [
+    ...(step.reasoning && step !== said ? [<Thought key={`${step.id}-thought`} text={step.reasoning} />] : []),
+    <Row key={step.id} step={step} openByDefault={step.id === openPlan} />,
+  ]);
+
+/**
+ * What the coding agent did during a reply, in order: what it wrote between tools in full, what it thought as one line
+ * each, and each step as one line, opened for the diff or the output.
+ */
 export function AgentSteps({ steps, live = false }: { steps: AgentStep[]; live?: boolean }) {
-  const folded = steps.length > FOLD_AFTER ? steps.slice(0, steps.length - KEEP) : [];
   // The agent's own checklist is the thing worth seeing while it works: the latest one is open, the rest stay folded.
   const latestPlan = [...steps].reverse().find(step => step.tool === 'update_plan')?.id;
   return (
     <ul className={`steps${live ? ' live' : ''}`} aria-label="What Quo Code did">
-      {folded.length > 0 && (
-        <li className="step-fold">
-          <details>
-            <summary><ChevronRight size={13} className="step-chev-start" /> {foldSummary(folded)}</summary>
-            <ul className="steps">{folded.map(step => <Row key={step.id} step={step} />)}</ul>
-          </details>
-        </li>
-      )}
-      {steps.slice(folded.length).map(step => <Row key={step.id} step={step} openByDefault={step.id === latestPlan} />)}
+      {stretches(steps).flatMap(({ said, steps: stretch }) => {
+        const folded = stretch.length > FOLD_AFTER ? stretch.slice(0, stretch.length - KEEP) : [];
+        return [
+          ...(said?.reasoning ? [<Thought key={`${said.id}-thought`} text={said.reasoning} />] : []),
+          ...(said?.text ? [<li key={`${said.id}-said`} className="step-said"><Markdown text={said.text} /></li>] : []),
+          ...(folded.length
+            ? [
+                <li key={`${folded[0].id}-fold`} className="step-fold">
+                  <details>
+                    <summary><ChevronRight size={13} className="step-chev-start" /> {foldSummary(folded)}</summary>
+                    <ul className="steps">{rowsOf(folded, said, latestPlan)}</ul>
+                  </details>
+                </li>,
+              ]
+            : []),
+          ...rowsOf(stretch.slice(folded.length), said, latestPlan),
+        ];
+      })}
     </ul>
   );
 }

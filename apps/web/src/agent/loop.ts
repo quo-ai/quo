@@ -26,13 +26,16 @@ const LEFT_OUT_START = '[Earlier output left out';
 export const TRIM_RESULTS_STEP = 4;
 
 export interface AgentDeps {
-  /** One request to the model. `onText` gets its words as they arrive. */
-  askModel: (messages: AgentMessage[], onText: (text: string) => void) => Promise<StepReply>;
+  /** One request to the model. `onText` gets its words (and its thinking, when the provider sends it) as they arrive. */
+  askModel: (messages: AgentMessage[], onText: (text: string, reasoning?: string) => void) => Promise<StepReply>;
   /** Runs a tool in the desktop app. Never throws: failures come back as { ok: false }. */
   /** `progress`: what a helper has done so far (the task tool), shown in its step while it works. */
   runTool: (name: string, args: Record<string, unknown>, progress?: (done: string[]) => void) => Promise<ToolResult>;
-  /** Called whenever there's something new to show. */
-  onUpdate: (state: { steps: AgentStep[]; text: string }) => void;
+  /**
+   * Called whenever there's something new to show: the steps so far, and what the model is writing (and thinking) now.
+   * When it calls tools, what it wrote and thought moves into the first new step, so it stays in place, in order.
+   */
+  onUpdate: (state: { steps: AgentStep[]; text: string; reasoning: string }) => void;
   signal: AbortSignal;
   maxSteps?: number;
   /**
@@ -50,6 +53,8 @@ export interface AgentOutcome {
   steps: AgentStep[];
   /** The model's final answer. */
   text: string;
+  /** What it thought before the final answer, when the provider sends it. */
+  reasoning: string;
   charged: number;
   balance: number | null;
   /** Tokens used over the whole turn, when the provider says (the user's own key). */
@@ -150,6 +155,7 @@ async function condense(messages: AgentMessage[], deps: AgentDeps, steps: AgentS
     if (!report) throw new Error('empty');
     step.status = 'done';
     step.title = `Summarised ${split.middle.length} earlier messages to save space`;
+    step.detail = { kind: 'note', body: report };
     show();
     return withSummary(messages, split, report);
   } catch {
@@ -166,11 +172,11 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
   const maxSteps = deps.maxSteps ?? MAX_STEPS;
   const messages = [...history];
   const steps: AgentStep[] = [];
-  const outcome: AgentOutcome = { steps, text: '', charged: 0, balance: null, usage: null, stopped: false, limited: false, sources: [] };
+  const outcome: AgentOutcome = { steps, text: '', reasoning: '', charged: 0, balance: null, usage: null, stopped: false, limited: false, sources: [] };
   // Pages the model read and results its searches found, for the sources under the reply.
   const read: WebSource[] = [];
   const found: WebSource[] = [];
-  const show = (text = '') => deps.onUpdate({ steps: steps.map(step => ({ ...step })), text });
+  const show = (text = '', reasoning = '') => deps.onUpdate({ steps: steps.map(step => ({ ...step })), text, reasoning });
   let previous = '';
   let nextSummary = 0;
   let repeats = 0;
@@ -189,7 +195,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
       }
       const sent = trimToolOutput(messages, deps.contextChars);
       deps.onContext?.(estimateTokens(sent), false);
-      reply = await deps.askModel([...sent], text => show(text));
+      reply = await deps.askModel([...sent], (text, reasoning) => show(text, reasoning));
     } catch (error) {
       if (deps.signal.aborted) return { ...outcome, stopped: true };
       throw error;
@@ -199,11 +205,12 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
     if (reply.usage?.input) deps.onContext?.(reply.usage.input + reply.usage.output, true);
     if (reply.usage) outcome.usage = { input: (outcome.usage?.input ?? 0) + reply.usage.input, output: (outcome.usage?.output ?? 0) + reply.usage.output };
     if (reply.model) outcome.model = reply.model;
-    if (deps.signal.aborted) return { ...outcome, stopped: true, text: reply.content };
+    const thought = reply.reasoning?.trim() ?? '';
+    if (deps.signal.aborted) return { ...outcome, stopped: true, text: reply.content, reasoning: thought };
 
     if (reply.toolCalls.length === 0) {
-      show(reply.content);
-      return { ...outcome, text: reply.content, sources: pickSources(read, found, reply.content) };
+      show(reply.content, thought);
+      return { ...outcome, text: reply.content, reasoning: thought, sources: pickSources(read, found, reply.content) };
     }
 
     // The echo of what the model asked for must carry valid JSON arguments, or the next request is refused.
@@ -230,7 +237,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
 
     for (const [index, call] of reply.toolCalls.entries()) {
       const args = parseArguments(call.arguments);
-      const step: AgentStep = { id: call.id, tool: call.name, status: 'running', title: describeRunning(call.name, args ?? {}), ...(index === 0 && reply.content.trim() ? { text: reply.content.trim() } : {}) };
+      const step: AgentStep = { id: call.id, tool: call.name, status: 'running', title: describeRunning(call.name, args ?? {}), ...(index === 0 && thought ? { reasoning: thought } : {}), ...(index === 0 && reply.content.trim() ? { text: reply.content.trim() } : {}) };
       steps.push(step);
       show();
       const sameAsBefore = args !== null && `${call.name} ${JSON.stringify(args)}` === previous;

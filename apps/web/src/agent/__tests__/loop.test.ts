@@ -11,14 +11,14 @@ const user: AgentMessage[] = [{ role: 'user', content: 'Fix the bug' }];
 function script(replies: StepReply[], tools: Record<string, ToolResult | ((args: Record<string, unknown>) => ToolResult)> = {}) {
   const asked: AgentMessage[][] = [];
   const ran: { name: string; args: Record<string, unknown> }[] = [];
-  const updates: { steps: { title: string; status: string }[]; text: string }[] = [];
+  const updates: { steps: { title: string; status: string; text?: string; reasoning?: string }[]; text: string; reasoning: string }[] = [];
   const controller = new AbortController();
   const deps: AgentDeps = {
     signal: controller.signal,
     askModel: async (messages, onText) => {
       asked.push(messages);
       const next = replies[asked.length - 1] ?? reply();
-      if (next.content) onText(next.content);
+      if (next.content || next.reasoning) onText(next.content, next.reasoning);
       return next;
     },
     runTool: async (name, args) => {
@@ -76,6 +76,25 @@ describe('the agent loop', () => {
     expect(titles[0]).toBe('Running npm test…');
     expect(titles.at(-1)).toBe('Ran npm test (OK)');
     expect(updates.find(u => u.steps[0]?.status === 'running')).toBeDefined();
+  });
+
+  it('keeps what the model wrote and thought between tools on the step it came before, and the last thought with the answer', async () => {
+    const { deps, updates } = script([
+      reply({ content: 'Let me look at the tests. ', reasoning: '**Finding the test**\n\nThe bug is likely in parse.', toolCalls: [call('a', 'find_files', { pattern: '*.test.ts' }), call('b', 'read_file', { path: 'x' })], finish: 'tool_calls' }),
+      reply({ content: 'Found it; fixing now.', toolCalls: [call('c', 'edit_file', { path: 'x', old: 'a', new: 'b' })], finish: 'tool_calls' }),
+      reply({ content: 'Fixed the parse bug.', reasoning: 'All green.' }),
+    ]);
+    const outcome = await runAgent(user, deps);
+    expect(outcome.steps.map(step => [step.text, step.reasoning])).toEqual([
+      ['Let me look at the tests.', '**Finding the test**\n\nThe bug is likely in parse.'],
+      [undefined, undefined],
+      ['Found it; fixing now.', undefined],
+    ]);
+    expect(outcome).toMatchObject({ text: 'Fixed the parse bug.', reasoning: 'All green.' });
+    // While it writes, the words and the thinking show as they come; once tools start, they move into the step.
+    expect(updates[0]).toMatchObject({ text: 'Let me look at the tests. ', reasoning: '**Finding the test**\n\nThe bug is likely in parse.', steps: [] });
+    expect(updates[1]).toMatchObject({ text: '', reasoning: '' });
+    expect(updates.at(-1)).toMatchObject({ text: 'Fixed the parse bug.', reasoning: 'All green.' });
   });
 
   it('handles several tool calls in one reply, in order', async () => {

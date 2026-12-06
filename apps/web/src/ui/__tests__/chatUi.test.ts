@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { exactCommand, matchCommands, type Command } from '../../chat/commands';
 import type { AgentStep } from '../../agent/types';
-import { foldSummary } from '../AgentSteps';
+import { foldSummary, stretches, thoughtTitle } from '../AgentSteps';
 import { textOf } from '../Markdown';
 import { buildCommands, type CommandActions, type CommandState } from '../chat/useCommands';
 
@@ -76,6 +76,22 @@ describe('steps and code in the chat', () => {
     expect(foldSummary(steps)).toBe('10 earlier steps: 6 looks, 2 changes, 1 command, 1 web lookup');
     expect(foldSummary([step('read_file')])).toBe('1 earlier step: 1 look');
     expect(foldSummary([step('mystery')])).toBe('1 earlier step');
+  });
+
+  it('starts a new stretch wherever the model said something, so only steps fold and its words stay in view', () => {
+    const said = (tool: string, text: string): AgentStep => ({ ...step(tool), text });
+    const steps = [step('read_file'), step('read_file'), said('edit_file', 'Fixing the bug.'), step('run_command'), said('read_file', 'Tests pass; checking docs.')];
+    const out = stretches(steps);
+    expect(out.map(s => [s.said?.text, s.steps.length])).toEqual([[undefined, 2], ['Fixing the bug.', 2], ['Tests pass; checking docs.', 1]]);
+    expect(out.flatMap(s => s.steps)).toEqual(steps);
+    expect(stretches([said('read_file', 'Looking.')])[0].said?.text).toBe('Looking.');
+    expect(stretches([])).toEqual([]);
+  });
+
+  it('titles a thought by its bold first line, when it has one', () => {
+    expect(thoughtTitle('**Checking the tests**\n\nThe failure is in parse.')).toEqual({ title: 'Checking the tests', body: 'The failure is in parse.' });
+    expect(thoughtTitle('**Done**')).toEqual({ title: 'Done', body: '' });
+    expect(thoughtTitle('Plain thinking with **bold** inside.')).toEqual({ title: '', body: 'Plain thinking with **bold** inside.' });
   });
 
   it('finds the text of a code block to copy', () => {

@@ -12,7 +12,11 @@
 .step.running svg { color: var(--indigo); }
 .step.failed svg { color: var(--danger); }
 .step.declined .step-title, .step.stopped .step-title { color: var(--ink-3); }
-.step-text { margin: 4px 6px 4px 28px; color: var(--ink-3); }
+.step-said { margin: 6px 0 8px; font-size: var(--t-body); color: var(--ink); }
+.step-said .md > :first-child { margin-top: 0; }
+.step-said .md > :last-child { margin-bottom: 0; }
+.step.thought .step-title { color: var(--ink-3); }
+.step-note { margin: 4px 6px 6px 28px; padding-left: 12px; border-left: 2px solid color-mix(in oklab, var(--indigo) 30%, transparent); }
 .step-pre { margin: 4px 0 6px 28px; padding: 10px 12px; max-height: 280px; overflow: auto; border-radius: var(--r-card); font: var(--t-meta)/1.5 var(--mono); white-space: pre; color: var(--ink); background: var(--sheet-2); }
 .step-pre .add { color: var(--add); background: var(--diff-add-bg); }
 .step-pre .del { color: var(--danger); background: var(--diff-del-bg); }
