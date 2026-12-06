@@ -8,6 +8,8 @@ const { tempDir } = require('./tempdir');
 const { extractedRoot, movedEnv, removeOtherCopies, runningCopy, stableCopy } = require('../src/appimage');
 
 const HASH = '236ca11fb478304098ef0917a9ed1bad';
+// AppImages are Linux only; these use Linux ownership, permissions and links, which Windows doesn't have.
+const posix = { skip: process.platform === 'win32' };
 /** What the AppImage runtime unpacks for a run without FUSE: a 0700 folder named after the AppImage's MD5. */
 function unpacked() {
   const tmp = tempDir('quo-appimage-');
@@ -27,7 +29,7 @@ test('Quo knows when it runs from the runtime’s own folder, and only then', ()
   }
 });
 
-test('its copy is the same files, closed to others, and survives the runtime deleting its folder', () => {
+test('its copy is the same files, closed to others, and survives the runtime deleting its folder', posix, () => {
   const { root, execPath, copy } = unpacked();
   const moved = stableCopy({ execPath });
   assert.deepEqual(moved, { root, copy, execPath: path.join(copy, 'quo-desktop') });
@@ -40,7 +42,7 @@ test('its copy is the same files, closed to others, and survives the runtime del
   assert.equal(runningCopy(path.join(copy, 'quo-desktop')), copy);
 });
 
-test('a finished copy is used again; a half-made one of ours is made again', () => {
+test('a finished copy is used again; a half-made one of ours is made again', posix, () => {
   const { execPath, copy } = unpacked();
   stableCopy({ execPath });
   fs.writeFileSync(path.join(copy, 'kept'), '');
@@ -52,7 +54,7 @@ test('a finished copy is used again; a half-made one of ours is made again', () 
   assert.ok(fs.existsSync(path.join(copy, '.quo-copied')));
 });
 
-test('never runs from a copy it didn’t make for this user: a folder others can enter, or a link planted there', () => {
+test('never runs from a copy it didn’t make for this user: a folder others can enter, or a link planted there', posix, () => {
   const open = unpacked();
   fs.mkdirSync(open.copy, { mode: 0o755 });
   fs.chmodSync(open.copy, 0o755);
@@ -73,7 +75,7 @@ test('the copy gets the environment AppRun pointed at the runtime’s folder', (
   assert.deepEqual(env, { APPDIR: `/tmp/quo-${HASH}`, LD_LIBRARY_PATH: `/tmp/quo-${HASH}/usr/lib:/usr/lib`, PATH: `/tmp/quo-${HASH}:/tmp/quo-${HASH}/usr/sbin:/usr/bin`, HOME: '/home/a', APPIMAGE: '/home/a/.local/bin/quo' });
 });
 
-test('copies of other versions go when Quo starts; this one, other files and others’ folders stay', () => {
+test('copies of other versions go when Quo starts; this one, other files and others’ folders stay', posix, () => {
   const { tmp, execPath, copy } = unpacked();
   stableCopy({ execPath });
   const old = path.join(tmp, `quo-${'a'.repeat(32)}`);
