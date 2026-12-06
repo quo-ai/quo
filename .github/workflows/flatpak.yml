@@ -62,6 +62,9 @@ jobs:
         with:
           manifest-path: apps/desktop/flatpak/computer.quo.Quo.yml
           bundle: quo.flatpak
+          # The single-file bundle took about four minutes of each run: made for release tags and runs by hand, where it's
+          # the download to try; other runs install the build's own repository for the smoke test.
+          build-bundle: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
           # As Flathub's own build does: the listing's screenshots are copied into the build.
           mirror-screenshots-url: https://dl.flathub.org/media/
           cache-key: flatpak-builder-${{ hashFiles('apps/desktop/flatpak/computer.quo.Quo.yml', 'apps/desktop/engine.lock.json') }}
@@ -77,4 +80,4 @@ jobs:
       # in this image (apps/desktop/flatpak/README.md), so a change to it is tried there before it gets here.
       - name: Start it (smoke test)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: bash apps/desktop/flatpak/smoke.sh quo.flatpak
+        run: bash apps/desktop/flatpak/smoke.sh "$([ -f quo.flatpak ] && echo quo.flatpak || echo repo)"

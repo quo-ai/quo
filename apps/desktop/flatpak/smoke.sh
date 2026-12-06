@@ -2,15 +2,21 @@
 # Installs a Quo Flatpak bundle and runs its smoke test (--smoke) as an ordinary user under a virtual display, in a
 # throwaway container of Flathub's CI image: in .github/workflows/flatpak.yml, or with podman (README.md here). Inside
 # Flatpak the smoke test also runs a command on the computer and checks that one ignoring signals is stopped.
-# `smoke.sh <bundle.flatpak>`. It changes the container (a user, a kernel setting), so it runs nowhere else.
+# `smoke.sh <bundle.flatpak | repo folder>`: a bundle, or the repository flatpak-builder exported (CI's runs that make no
+# bundle). It changes the container (a user, a kernel setting), so it runs nowhere else.
 set -euo pipefail
-bundle=${1:?Usage: smoke.sh <bundle.flatpak>}
+source=${1:?Usage: smoke.sh <bundle.flatpak | repo folder>}
 if [[ $(id -u) -ne 0 || ! ( -f /.dockerenv || -f /run/.containerenv ) ]]; then
   echo "smoke.sh runs only as root in a throwaway container." >&2
   exit 1
 fi
 
-flatpak install -y --noninteractive --system --bundle "$bundle"
+if [[ -d $source ]]; then
+  flatpak remote-add --system --no-gpg-verify --if-not-exists quo-build "$source"
+  flatpak install -y --noninteractive --system quo-build computer.quo.Quo
+else
+  flatpak install -y --noninteractive --system --bundle "$source"
+fi
 
 # Ubuntu's kernel keeps ordinary users from making the namespaces Flatpak's sandbox needs unless told otherwise.
 restrict=/proc/sys/kernel/apparmor_restrict_unprivileged_userns

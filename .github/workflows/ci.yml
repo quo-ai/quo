@@ -6,7 +6,26 @@ on:
   pull_request:
 
 jobs:
+  # Which jobs this push or pull request needs, from the files it changed (scripts/ci-areas.js): a change to one app
+  # skips the others' jobs, unless their tests read it. Hygiene always runs.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      mobile: ${{ steps.areas.outputs.mobile }}
+      web: ${{ steps.areas.outputs.web }}
+      desktop: ${{ steps.areas.outputs.desktop }}
+      interop: ${{ steps.areas.outputs.interop }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: areas
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/ci-areas.js "$BASE" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
   mobile:
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -42,9 +61,11 @@ jobs:
           node-version: 22
       - run: node scripts/check-secrets.js --history
       - run: node scripts/check-structure.js
-      - run: node --test scripts/check-secrets.test.js scripts/check-structure.test.js
+      - run: node --test scripts/check-secrets.test.js scripts/check-structure.test.js scripts/ci-areas.test.js
 
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -66,6 +87,8 @@ jobs:
   # Quo Sync between the web app and the phone app, against the real server code:
   # the phone's own sync code (apps/mobile/services/sync) talking to the web's.
   interop:
+    needs: changes
+    if: needs.changes.outputs.interop == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -88,6 +111,8 @@ jobs:
   # downloads, verifies and starts on every platform we ship it for.
   desktop:
     name: desktop (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     strategy:
       fail-fast: false
       matrix:

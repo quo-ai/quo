@@ -41,7 +41,7 @@ that the pins agree with each other and are never newer than the app's.
 `.github/workflows/flatpak.yml` builds it in Flathub's container, runs Flathub's linter, installs it and runs
 `--smoke`, which inside Flatpak also runs a command on the computer and checks that one ignoring signals is stopped. It
 runs when these files change, for every `desktop-v*` tag, and by hand (Actions → Flatpak → Run workflow). The
-workflow's artifact is an installable bundle: `flatpak install --user quo.flatpak`.
+workflow's artifact on release tags and runs by hand is an installable bundle: `flatpak install --user quo.flatpak` (other runs skip the bundle, which took about four minutes, and test the build's own repository).
 
 Tools like `flatpak-node-generator` and `flatpak-builder` aren't installed on the development computer; run them in a
 container or let CI run them.
