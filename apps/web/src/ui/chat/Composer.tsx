@@ -65,6 +65,19 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const files = useAttachments({ enabled: Boolean(choice), vision, resetKey: conversationId });
   const destination = choice?.kind === 'own' ? (isClaudeAgent(choice.provider) ? 'Anthropic' : choice.provider.name) : choice?.kind === 'cloud' ? `${choice.model.provider}, through OpenRouter` : '';
   const { code } = codeMode;
+  // The box's height, for what has to stay above it (the last reply, the Latest button, toasts, the model menu): --composer-h.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement.style;
+    const observer = new ResizeObserver(() => root.setProperty('--composer-h', `${Math.round(wrap.getBoundingClientRect().height)}px`));
+    observer.observe(wrap);
+    return () => {
+      observer.disconnect();
+      root.removeProperty('--composer-h');
+    };
+  }, []);
   // Code mode: the desktop app, with a model that can do it (see agent/support.ts).
   const codeAvailable = codeMode.available;
 
@@ -154,7 +167,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const info = localEngine.info();
 
   return (
-    <div className="composer-wrap">
+    <div className="composer-wrap" ref={wrapRef}>
       {codeMode.caution && codeMode.gate && (
         <div className="code-caution glass thick" role="alert">
           <p><AlertTriangle size={16} /> <span><strong>{codeMode.gate.name}</strong> for Code mode: {codeMode.gate.note} You still approve every change and command.</span></p>

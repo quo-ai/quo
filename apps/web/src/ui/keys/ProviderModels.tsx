@@ -74,10 +74,11 @@ export function ProviderModels({ provider, listed, loading, problem, selectedKey
             {matches.slice(0, SHOWN).map((model, index, shown) => (
               <Fragment key={model.id}>
                 {model.group && model.group !== shown[index - 1]?.group && <div className="popover-section">{model.group}</div>}
-                <button type="button" className="menu-item press" onClick={() => addOwnModel(provider, model.id, { name: model.name, contextTokens: model.contextTokens, agent: model.tools, thinking: model.thinking, thinkingHints: model.thinkingHints, thinkingDefault: model.thinkingDefault })}>
+                <button type="button" className="menu-item press" title={model.name !== model.id ? model.id : undefined} onClick={() => addOwnModel(provider, model.id, { name: model.name, contextTokens: model.contextTokens, agent: model.tools, thinking: model.thinking, thinkingHints: model.thinkingHints, thinkingDefault: model.thinkingDefault })}>
                   <span className="grow">
                     <span className="title">{model.name}</span>
-                    {(model.description || model.name !== model.id) && <span className="sub">{[model.description, model.name !== model.id ? model.id : ''].filter(Boolean).join(', ')}</span>}
+                    {/* The provider's own id is in the tooltip, not joined to the description. */}
+                    {model.description && <span className="sub">{model.description}</span>}
                   </span>
                   <Plus size={16} color="var(--ink-3)" />
                 </button>

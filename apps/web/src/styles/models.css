@@ -14,7 +14,7 @@
 @keyframes banner-out { to { opacity: 0; } }
 .main.has-notice .messages { padding-top: 20px; }
 @media (max-width: 820px) {
-  .device-banner { margin-top: 58px; }
+  .device-banner { margin-top: 64px; }
   .device-banner .btn.secondary { display: none; }
 }
 

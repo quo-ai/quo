@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Copy, KeyRound } from 'lucide-react';
 import { NativeError, unwrap, type LocalServerState, type NativeResult } from '../native';
 import { toast } from './Toasts';
+import { Toggle } from './Toggle';
 
 const bridge = () => (typeof window === 'undefined' ? null : window.quoDesktop?.localServer ?? null);
 export const hasLocalServer = (): boolean => bridge() !== null;
@@ -26,10 +27,8 @@ export function LocalServer() {
   return (
     <div className="storage-box">
       <p>Let other apps on this computer use the offline model Quo has loaded: code editors, scripts and tools that speak the OpenAI API. Only apps on this computer that have the key can use it; web pages and other computers can’t.</p>
-      <label className="hf-check">
-        <input type="checkbox" checked={state.on} onChange={event => void run(() => server.set(event.target.checked))} />
-        Local server for other apps
-      </label>
+      {/* Turning it on still asks in a native dialog (apps/desktop/src/server/localApi.js). */}
+      <Toggle label="Turn it on" on={state.on} onChange={on => void run(() => server.set(on))} />
       {state.on && (
         <>
           <div className="field-row">

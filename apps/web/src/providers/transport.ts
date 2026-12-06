@@ -41,7 +41,7 @@ const unreachable = (provider: ProviderInfo, inBrowser: boolean) => {
     : 'Check your connection. Some providers don’t accept requests from a web page: the desktop app works with every provider.';
   return new ProviderError(0, 'provider_unreachable', `Couldn’t reach ${provider.name}. ${why}`, provider.id);
 };
-const noKey = (provider: ProviderInfo) => new ProviderError(401, 'provider_no_key', `Add your ${provider.name} key first (Models & storage → Your keys).`, provider.id);
+const noKey = (provider: ProviderInfo) => new ProviderError(401, 'provider_no_key', `Add your ${provider.name} key first (Settings → Your own API keys).`, provider.id);
 
 export function browserTransport(fetchFn: typeof fetch = (...args) => fetch(...args)): Transport {
   return {

@@ -52,7 +52,7 @@ export function KeysTab({ selectedKey, onChoose }: { selectedKey: string | null;
 
   return (
     <>
-      <p className="note keys-intro">Use your own account with a provider. Your messages go straight from this computer to them, not through Quo, and you don’t need a Quo account. {STORAGE_NOTE[storage]}</p>
+      <p className="note keys-intro">Use your own account with a provider. Your messages go straight from this device to them, not through Quo, and you don’t need a Quo account. {STORAGE_NOTE[storage]}</p>
       <div className="cloud-list">
         {accounts.filter(account => !account.info.custom).map(row)}
         {accounts.some(account => account.info.custom) && <div className="popover-section">Your own servers</div>}

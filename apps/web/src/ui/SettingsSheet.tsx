@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Boxes, Brain, Keyboard, ChevronRight, Cloud, CloudAlert, Code2, Crown, Globe, KeyRound, MonitorDown, RefreshCw, UserRound, X } from 'lucide-react';
 import type { Account } from '../cloud/account';
 import { listMemories, onMemoriesChanged } from '../memory/store';
+import { isDesktopApp } from '../platform';
 import { agentBridge } from '../native';
 import { useSyncStatus } from '../sync';
 import type { ModelsTab } from './ModelsSheet';
@@ -80,7 +81,7 @@ export function SettingsSheet({ account, installedCount, hasCloud, onOpen, onClo
           <AppearancePicker />
 
           <div className="sheet-section-title">Chat</div>
-          <Row icon={<Brain size={18} />} label="Memories" detail="Things you’ve asked Quo to remember" value={memoryCount === null ? undefined : memoryCount === 0 ? 'None yet' : `${memoryCount} saved`} onClick={() => onOpen({ kind: 'memories' })} />
+          <Row icon={<Brain size={18} />} label="Memories" detail="Facts about you that your offline models know" value={memoryCount === null ? undefined : memoryCount === 0 ? 'None yet' : `${memoryCount} saved`} onClick={() => onOpen({ kind: 'memories' })} />
           <Row icon={syncNeedsAttention ? <CloudAlert size={18} /> : <RefreshCw size={18} className={sync.phase === 'syncing' ? 'spin' : undefined} />} label="Quo Sync" detail="Keep chats and memories on your devices, end-to-end encrypted" value={syncText} onClick={() => onOpen({ kind: 'sync' })} />
 
           <div className="sheet-section-title">Models &amp; tools</div>
@@ -105,7 +106,8 @@ export function SettingsSheet({ account, installedCount, hasCloud, onOpen, onClo
           <div className="sheet-section-title">About</div>
           <AppVersion />
           <Row icon={<Keyboard size={18} />} label="Keyboard shortcuts" detail="Everything you can do without the mouse" onClick={() => onOpen({ kind: 'shortcuts' })} />
-          <Row icon={<MonitorDown size={18} />} label="Get the app" detail="Faster, and works with your own files" onClick={() => onOpen({ kind: 'getapp' })} />
+          {/* In the desktop app, the other apps are the phone ones. */}
+          <Row icon={<MonitorDown size={18} />} label={isDesktopApp() ? 'Quo on your phone' : 'Get the app'} detail={isDesktopApp() ? 'Android and iPhone' : 'Faster, and works with your own files'} onClick={() => onOpen({ kind: 'getapp' })} />
         </div>
       </div>
     </div>

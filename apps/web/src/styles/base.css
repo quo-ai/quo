@@ -27,6 +27,8 @@
   --r-pill: 999px;
   /* The chat's one column: the conversation, the message box, the greeting and its starters, and notices share its edges. */
   --column: 760px;
+  /* The message box's height, measured as it grows (ui/chat/Composer.tsx); this is its usual height before it's measured. */
+  --composer-h: 164px;
   --gutter: max(24px, calc((100% - var(--column)) / 2));
   --r-surface: 1.375rem;
   --r-card: 0.875rem;

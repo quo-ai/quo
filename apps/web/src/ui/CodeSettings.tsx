@@ -44,12 +44,12 @@ export function CodeSettings({ downloads }: { downloads: Record<string, Download
 
   return (
     <>
-      <p className="note keys-intro">Code mode lets a model read your project, change files and run commands. You approve changes and commands in a window the page can’t click. These settings can only make it stricter, or choose how it starts.</p>
+      <p className="note keys-intro">Code mode lets a model read your project, change files and run commands. You approve each change and command in Quo’s own approval window. How much Quo asks in a chat is chosen there, from the button next to its folder.</p>
       <div className="toggle-list">
         <Toggle label="Run read-only commands without asking" detail="git status, git diff, git log and version checks. Off: every command asks." on={settings.autoReadOnly} onChange={autoReadOnly => setCodeSettings({ autoReadOnly })} />
-        <Toggle label="Let Quo open a project folder when a request needs it" detail="Quo decides from your message. If it needs your files, it uses the folder you used last (or asks you to choose one), or makes a new folder for something built from scratch. You always see the folder next to the message box and can remove it. Off: add a folder yourself." on={settings.autoStart} onChange={autoStart => setCodeSettings({ autoStart })} />
-        <Toggle label="Credit Quo in commits" detail="When Quo commits for you, a Co-Authored-By line names Quo as co-author, with its picture on GitHub, and pull-request links it gives you end with “Made with Quo”. You stay the author and approve every commit, seeing the line first. Off: nothing is added." on={settings.creditQuo} onChange={creditQuo => setCodeSettings({ creditQuo })} />
-        <Toggle label="Let Quo push and open pull requests" detail="When you ask, Quo pushes the branch you’re on to its remote and gives you a link to open a pull request on GitHub. You approve every push and see the commits first; it never force-pushes or touches another branch. Off: Quo commits but never pushes." on={settings.allowPush} onChange={allowPush => setCodeSettings({ allowPush })} />
+        <Toggle label="Let Quo open a project folder when a request needs it" detail="When a message needs your files, Quo uses the folder you used last or asks for one. Off: add a folder yourself." on={settings.autoStart} onChange={autoStart => setCodeSettings({ autoStart })} />
+        <Toggle label="Credit Quo in commits" detail="Commits Quo makes name it as co-author. You stay the author and approve every commit." on={settings.creditQuo} onChange={creditQuo => setCodeSettings({ creditQuo })} />
+        <Toggle label="Let Quo push and open pull requests" detail="Quo pushes your branch when you ask, and gives a link to open a pull request. You approve every push. Off: Quo only commits." on={settings.allowPush} onChange={allowPush => setCodeSettings({ allowPush })} />
         <Toggle label="Follow the project’s notes" detail="AGENTS.md or CLAUDE.md in the project folder: how to build, test and write code there." on={settings.useNotes} onChange={useNotes => setCodeSettings({ useNotes })} />
         <Toggle label="Start in plan mode" detail="Quo only reads and suggests a plan until you switch Plan off." on={settings.startInPlan} onChange={startInPlan => setCodeSettings({ startInPlan })} />
       </div>
@@ -77,7 +77,7 @@ export function CodeSettings({ downloads }: { downloads: Record<string, Download
           <button key={count} type="button" role="radio" aria-checked={settings.maxSteps === count} aria-selected={settings.maxSteps === count} onClick={() => setCodeSettings({ maxSteps: count })}>{count === NO_STEP_LIMIT ? 'No limit' : count}</button>
         ))}
       </div>
-      <p className="note">Each step is one request to the model. A lower limit keeps a runaway reply cheap. With no limit, a reply runs until the model is done or you press Stop; Quo still stops one that repeats itself or keeps failing.</p>
+      <p className="note">For every reply that uses tools, in Code mode or not. Each step is one request to the model. With no limit, a reply runs until the model is done or you press Stop; Quo still stops one that repeats itself or keeps failing.</p>
 
       <div className="sheet-section-title">Project folders Quo remembers</div>
       {projects?.length === 0 && <p className="note">None yet. You choose a folder the first time you turn Code on.</p>}

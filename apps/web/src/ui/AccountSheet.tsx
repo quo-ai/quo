@@ -126,7 +126,7 @@ function SignIn() {
 
   return (
     <form className="auth" onSubmit={sendCode}>
-      <p className="auth-lede">Sign in to use premium cloud models and get more free messages. New accounts get <strong>25 free credits</strong>.</p>
+      <p className="auth-lede">Sign in to use the frontier cloud models and get more free messages. New accounts get <strong>25 free credits</strong>.</p>
       <label className="field-wrap">
         <Mail size={17} />
         <input className="field" type="email" required autoFocus autoComplete="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} aria-label="Email" />

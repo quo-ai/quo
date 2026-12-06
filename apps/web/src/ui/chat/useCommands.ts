@@ -39,7 +39,7 @@ export function buildCommands(state: CommandState, actions: CommandActions): Com
     state.busy && { name: 'stop', hint: 'Stop the reply', run: actions.stop },
     !state.busy && state.hasUserMessage && { name: 'retry', hint: 'Run the last message again', run: actions.retry },
     state.hasReply && { name: 'copy', hint: 'Copy the last reply', run: actions.copy },
-    !state.busy && state.canSummarize && { name: 'summarise', aliases: ['summarize', 'compact'], hint: 'Summarise earlier messages to free memory', run: actions.summarize },
+    !state.busy && state.canSummarize && { name: 'summarise', aliases: ['summarize', 'compact'], hint: 'Summarise earlier messages to make room', run: actions.summarize },
     state.codeAvailable && !state.busy && { name: 'code', hint: `Code mode on or off (now ${on(state.codeOn)})`, run: actions.toggleCode },
     state.codeOn && { name: 'plan', hint: `Plan mode: Quo only reads (now ${on(state.plan)})`, run: actions.togglePlan },
     state.codeOn && !state.busy && { name: 'folder', hint: 'Choose another project folder', run: actions.chooseFolder },

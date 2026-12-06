@@ -111,7 +111,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
   // Follow the stream only while the user is at the bottom.
   useEffect(() => {
     const el = scroller.current;
-    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+    // An empty chat starts at its top: its greeting and suggestions, not scrolled down under the notices.
+    if (el && stickToBottom.current) el.scrollTop = messages.length ? el.scrollHeight : 0;
   }, [messages, failure]);
 
   useEffect(() => {

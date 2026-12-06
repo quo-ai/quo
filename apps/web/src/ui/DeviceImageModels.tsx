@@ -10,6 +10,7 @@ import { cancelDownload, removeDeviceModel, startDeviceDownload, type DownloadSt
 import { setImagePrefs, useImagePrefs } from '../images/prefs';
 import { Facts } from './Facts';
 import { downloadErrorText, formatBytes, percent } from './format';
+import { Toggle } from './Toggle';
 
 /**
  * Desktop app: image models that run on this computer (images/deviceModels.ts). With one downloaded, offline chats make
@@ -56,10 +57,7 @@ export function DeviceImageModels({ device, downloads }: { device: DeviceProfile
           <p className="note">An SDXL or Stable Diffusion 1.5 checkpoint, or a Z-Image or FLUX.2 klein 4B model, as .safetensors or .gguf. Quo checks what it is from inside the file and uses it where it is.</p>
         </>
       )}
-      <label className="hf-check">
-        <input type="checkbox" checked={prefs.everyOnDevice} onChange={event => setImagePrefs({ everyOnDevice: event.target.checked })} />
-        Make every image on this computer, cloud chats too (when an image model is downloaded)
-      </label>
+      <Toggle label="Make every image on this computer" detail="Cloud chats too, once an image model is downloaded." on={prefs.everyOnDevice} onChange={everyOnDevice => setImagePrefs({ everyOnDevice })} />
       {prefs.offlineCloud === 'allow' && (
         <p className="note">Offline chats without an image model make their pictures in the cloud without asking. <button className="btn-link" onClick={() => setImagePrefs({ offlineCloud: 'ask' })}>Ask again</button></p>
       )}

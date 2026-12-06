@@ -177,7 +177,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
 
   for (let round = 0; ; round++) {
     if (deps.signal.aborted) return { ...outcome, stopped: true };
-    if (round >= maxSteps) return { ...outcome, limited: true, text: `I stopped after ${maxSteps} steps. Tell me to carry on if you’d like me to continue.` };
+    if (round >= maxSteps) return { ...outcome, limited: true, text: `I stopped after ${maxSteps} steps. Tell me to carry on, or raise the limit in Settings → Code mode.` };
 
     let reply: StepReply;
     try {

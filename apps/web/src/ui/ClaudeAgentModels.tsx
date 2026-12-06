@@ -5,6 +5,7 @@ import { CLAUDE_AGENT, listedModel } from '../providers/claudeAgent';
 import { useClaudeModels } from '../providers/claudeCatalog';
 import { addOwnModel, ownModelId, type OwnModel } from '../providers/ownModels';
 
+import { Facts } from './Facts';
 interface ClaudeAgentModelsProps {
   /** The Claude Agent models already added (including any typed in by name). */
   own: OwnModel[];
@@ -32,11 +33,12 @@ export function ClaudeAgentModels({ own, selected, onPick }: ClaudeAgentModelsPr
     addOwnModel(CLAUDE_AGENT, model.id, { name: model.name, contextTokens: listed.contextTokens, thinking: listed.thinking, thinkingHints: listed.thinkingHints, thinkingDefault: listed.thinkingDefault, agent: true });
     onPick(keyOf(model.id));
   };
-  const row = (key: string, title: string, sub: string, onClick: () => void) => (
-    <button key={key} className="menu-item press" role="menuitemradio" aria-checked={selected === key} onClick={onClick}>
+  // Facts as separate items (ui/Facts.tsx); the exact id only in the tooltip.
+  const row = (key: string, title: string, facts: string[], onClick: () => void, id?: string) => (
+    <button key={key} className="menu-item press" role="menuitemradio" aria-checked={selected === key} onClick={onClick} title={id}>
       <span className="grow">
         <span className="title">{title}</span>
-        {sub && <span className="sub">{sub}</span>}
+        {facts.some(Boolean) && <span className="sub"><Facts items={facts} /></span>}
       </span>
       {selected === key && <Check className="check" size={18} />}
     </button>
@@ -45,18 +47,18 @@ export function ClaudeAgentModels({ own, selected, onPick }: ClaudeAgentModelsPr
   return (
     <>
       <div className="popover-section"><KeyRound size={13} /> {CLAUDE_AGENT.name}</div>
-      {newest.map(model => row(keyOf(model.id), model.name, [model.resolved, model.description.replace(/^[^·]*·\s*/, '')].filter(Boolean).join(', '), () => choose(model)))}
-      {others.map(model => row(`own:${model.id}`, model.name, model.name !== model.apiModel ? model.apiModel : '', () => onPick(`own:${model.id}`)))}
+      {newest.map(model => row(keyOf(model.id), model.name, [model.description.replace(/^[^·]*·\s*/, '')], () => choose(model), model.resolved ?? model.id))}
+      {others.map(model => row(`own:${model.id}`, model.name, [], () => onPick(`own:${model.id}`), model.apiModel))}
       {pinned.length > 0 && (
         <button className="menu-item press" aria-expanded={showPinned} onClick={() => setShowPinned(shown => !shown)}>
           <span className="grow">
             <span className="title">Specific versions</span>
-            <span className="sub">{pinned.length} models that stay the same when a newer one comes out</span>
+            <span className="sub">{pinned.length === 1 ? 'One model that stays' : `${pinned.length} models that stay`} the same when a newer one comes out</span>
           </span>
           {showPinned ? <ChevronDown size={17} color="var(--ink-3)" /> : <ChevronRight size={17} color="var(--ink-3)" />}
         </button>
       )}
-      {showPinned && pinned.map(model => row(keyOf(model.id), model.name, [model.id, contextOf(model.contextTokens), model.description].filter(Boolean).join(', '), () => choose(model)))}
+      {showPinned && pinned.map(model => row(keyOf(model.id), model.name, [contextOf(model.contextTokens), model.description], () => choose(model), model.id))}
     </>
   );
 }

@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import type { ClaudeStatus } from '../../native';
 import { refreshProviders } from '../../providers/accounts';
-import { CLAUDE_AGENT, listedModel } from '../../providers/claudeAgent';
+import { CLAUDE_AGENT } from '../../providers/claudeAgent';
+import { useOwnModels } from '../../providers/ownModels';
+import { ClaudeAgentModels } from '../ClaudeAgentModels';
 import { refreshClaudeModels, useClaudeModels } from '../../providers/claudeCatalog';
 import { useClaudeUsage } from '../../providers/claudeUsage';
 import { PlanUsageDetails } from '../chat/PlanUsage';
-import { ProviderModels } from './ProviderModels';
 
 interface ClaudeAgentDetailProps {
   selectedKey: string | null;
@@ -60,7 +61,7 @@ export function ClaudeAgentDetail({ selectedKey, onBack, onUse }: ClaudeAgentDet
 
   const { title, sub } = summary(status);
   const ready = Boolean(status?.signedIn && !status.problem);
-  const listed = ready ? offered.map(listedModel) : null;
+  const own = useOwnModels().filter(model => model.provider === CLAUDE_AGENT.id);
 
   return (
     <>
@@ -69,7 +70,7 @@ export function ClaudeAgentDetail({ selectedKey, onBack, onUse }: ClaudeAgentDet
         <h3>{CLAUDE_AGENT.name}</h3>
       </div>
       <p className="note keys-intro">
-        Use Claude with your own Claude Code login. Every model it offers is in the model menu. Quo runs Claude Code on this computer with its own tools turned off, so in Code mode every change still needs your OK in Quo. Quo never sees your login. Your messages go from this computer to Anthropic, not through Quo.
+        Use Claude with your own Claude Code login. Every model it offers is listed here and in the model menu at the top left. Quo runs Claude Code on this computer with its own tools turned off, so in Code mode every change still needs your OK in Quo. Quo never sees your login. Your messages go from this computer to Anthropic, not through Quo.
       </p>
       <div className="keys-saved">
         <span className="grow"><span className="title">{title}</span><span className="sub">{sub}</span></span>
@@ -87,7 +88,13 @@ export function ClaudeAgentDetail({ selectedKey, onBack, onUse }: ClaudeAgentDet
           {usage?.windows.length ? <div className="plan-usage"><PlanUsageDetails usage={usage} /></div> : <p className="note">Shows here after your first reply from Claude Agent.</p>}
         </>
       )}
-      {ready && <ProviderModels provider={CLAUDE_AGENT} listed={listed} loading={checking} problem={null} selectedKey={selectedKey} onLoad={() => void check()} onUse={onUse} />}
+      {/* The same list as the model menu's: every model Claude Code offers, nothing to add by hand. */}
+      {ready && offered.length > 0 && (
+        <>
+          <div className="sheet-section-title">Models</div>
+          <div className="claude-models"><ClaudeAgentModels own={own} selected={selectedKey} onPick={onUse} /></div>
+        </>
+      )}
       {ready && status?.checking && <p className="note">Checking which specific versions your plan can use…</p>}
     </>
   );

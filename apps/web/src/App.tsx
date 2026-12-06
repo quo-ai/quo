@@ -365,7 +365,8 @@ export function App() {
 
   const showWelcome = !choice && !current;
   const notice = device ? deviceNotice(device) : null;
-  const showNotice = Boolean(notice) && !noticeHidden && !isNoticeDismissed(notice!);
+  // Every notice is about running offline models on this device: not shown while a cloud model or your own key is chosen.
+  const showNotice = Boolean(notice) && !noticeHidden && !isNoticeDismissed(notice!) && (!choice || choice.kind === 'local');
 
   // The offline download keeps going while the user chats in the cloud.
   const pendingOffline = choice && choice.kind !== 'local'

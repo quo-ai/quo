@@ -15,6 +15,7 @@ import { DeviceImageModels } from './DeviceImageModels';
 import { LocalServer, hasLocalServer } from './LocalServer';
 import { canMakeImagesOnDevice } from '../images/device';
 import { KeysTab } from './keys/KeysTab';
+import { CloudFallback } from './CloudFallback';
 import { WebSettings } from './WebSettings';
 import { ModelList } from './ModelList';
 import { NativeStorage } from './NativeStorage';
@@ -23,6 +24,8 @@ import { StorageSettings } from './StorageSettings';
 export type ModelsTab = 'device' | 'cloud' | 'keys' | 'web' | 'code';
 
 const LABELS: Record<ModelsTab, string> = { device: 'Offline', cloud: 'Cloud', keys: 'Your keys', web: 'Web', code: 'Code' };
+/** The sheet is titled after its open tab, with the names Settings uses for the rows that open it. */
+const TITLES: Record<ModelsTab, string> = { device: 'Offline models and storage', cloud: 'Cloud models', keys: 'Your own API keys', web: 'Web search', code: 'Code mode' };
 
 interface ModelsSheetProps {
   /** Which tab to open on. */
@@ -64,14 +67,14 @@ export function ModelsSheet({ initialTab = 'device', device, downloads, activeMo
     <div className="scrim" onPointerDown={event => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="sheet glass thick" role="dialog" aria-modal="true" aria-labelledby="models-title" tabIndex={-1} ref={sheet}>
         <div className="sheet-head">
-          <h2 id="models-title">Models &amp; storage</h2>
+          <h2 id="models-title">{TITLES[tab]}</h2>
           <button className="icon-btn round press" onClick={onClose} aria-label="Close"><X size={19} /></button>
         </div>
         <div className="sheet-body">
           <div className="segmented" role="tablist">
             {tabs.map(id => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{LABELS[id]}</button>)}
           </div>
-          {tab === 'keys' ? <KeysTab selectedKey={selectedKey} onChoose={onChoose} /> : tab === 'web' ? <WebSettings /> : tab === 'code' ? <CodeSettings downloads={downloads} /> : tab === 'cloud' ? (
+          {tab === 'keys' ? <><KeysTab selectedKey={selectedKey} onChoose={onChoose} />{!hasCloud && <CloudFallback />}</> : tab === 'web' ? <WebSettings /> : tab === 'code' ? <CodeSettings downloads={downloads} /> : tab === 'cloud' ? (
             <div className="cloud-list">
               {free.map(model => <CloudModelRow key={model.id} model={model} account={account} selected={selectedKey === `cloud:${model.id}`} onPick={() => onChoose(`cloud:${model.id}`)} />)}
               {frontier.length > 0 && <div className="popover-section"><Crown size={13} /> Frontier models <span className="section-note">Pro or credits</span></div>}
@@ -79,6 +82,7 @@ export function ModelsSheet({ initialTab = 'device', device, downloads, activeMo
               {everyday.length > 0 && <div className="popover-section">Fast &amp; affordable <span className="section-note">credits</span></div>}
               {everyday.map(model => <CloudModelRow key={model.id} model={model} account={account} selected={selectedKey === `cloud:${model.id}`} onPick={() => onChoose(`cloud:${model.id}`)} />)}
               {account?.plan !== 'pro' && <p className="note cloud-note">Cloud messages are sent to the model’s provider. <button className="btn-link" onClick={onOpenPro}>What’s in Quo Pro?</button></p>}
+              <CloudFallback />
             </div>
           ) : (
             <>

@@ -188,12 +188,12 @@ export function ModelPicker({ choice, catalog, account, downloads, onChoose, onM
           )}
           <button className="menu-item press" role="menuitem" onClick={() => { onOpenKeys(); setOpen(false); }}>
             <KeyRound size={18} color="var(--ink-2)" />
-            <span className="grow"><span className="title">Your API keys</span></span>
+            <span className="grow"><span className="title">Your own API keys</span></span>
             <span className="note">{connected ? `${connected} connected` : 'Use your own'}</span>
           </button>
           <button className="menu-item press" role="menuitem" onClick={() => { onManage(); setOpen(false); }}>
             <Settings2 size={18} color="var(--ink-2)" />
-            <span className="grow"><span className="title">Offline models &amp; storage</span></span>
+            <span className="grow"><span className="title">Offline models and storage</span></span>
           </button>
         </div>
       )}

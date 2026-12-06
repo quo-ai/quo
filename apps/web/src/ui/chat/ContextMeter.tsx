@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { setAutoSummarize, useAutoSummarize } from '../../context/settings';
 import { formatTokens, ratio, type ContextUsage } from '../../context/usage';
+import { Toggle } from '../Toggle';
 import { Facts } from '../Facts';
 
 interface ContextMeterProps {
@@ -44,7 +45,7 @@ export function ContextMeter({ usage, busy, canSummarize, onSummarize, onNewChat
 
   return (
     <div className="ctx" ref={wrap}>
-      <button type="button" className={`ctx-btn ${level}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)} title="How much of the model’s memory this conversation uses" aria-label={`Memory used: ${percent === null ? `about ${formatTokens(usage.used)} tokens` : `${percent}%`}`}>
+      <button type="button" className={`ctx-btn ${level}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)} title="How much of what the model can read at once this chat uses" aria-label={`Chat length: ${percent === null ? `about ${formatTokens(usage.used)} tokens` : `${percent}%`}`}>
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
           <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.4" />
           {share !== null && <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeDasharray={`${Math.min(1, share) * RING} ${RING}`} transform="rotate(-90 9 9)" />}
@@ -52,8 +53,8 @@ export function ContextMeter({ usage, busy, canSummarize, onSummarize, onNewChat
         <span>{percent === null ? formatTokens(usage.used) : `${percent}%`}</span>
       </button>
       {open && (
-        <div className="ctx-pop glass thick" role="dialog" aria-label="Conversation memory">
-          <p className="ctx-title">Conversation memory</p>
+        <div className="ctx-pop glass thick" role="dialog" aria-label="Chat length">
+          <p className="ctx-title">Chat length</p>
           {usage.limit && (
             <div className="ctx-bar" aria-hidden="true">
               <span className="fixed" style={{ width: width(usage.fixed) }} />
@@ -67,7 +68,7 @@ export function ContextMeter({ usage, busy, canSummarize, onSummarize, onNewChat
             <button type="button" className="btn btn-soft press small" disabled={busy || !canSummarize} onClick={() => { setOpen(false); onSummarize(); }}>Summarise earlier messages</button>
             <button type="button" className="btn btn-soft press small" onClick={() => { setOpen(false); onNewChat(); }}>New chat</button>
           </div>
-          <label className="check"><input type="checkbox" checked={auto} onChange={event => setAutoSummarize(event.target.checked)} /><span>Summarise by itself when it is nearly full</span></label>
+          <Toggle label="Summarise by itself when it’s nearly full" on={auto} onChange={setAutoSummarize} />
         </div>
       )}
     </div>
