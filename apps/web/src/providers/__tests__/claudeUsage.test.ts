@@ -24,7 +24,13 @@ describe('Claude plan usage', () => {
     const usage = { status: null, extra: null, at: now, windows: [{ id: 'five_hour', used: 90, resetsAt: now - 1 }, { id: 'seven_day', used: 45, resetsAt: now + 1 }, { id: 'seven_day_opus', used: 60, resetsAt: null }] };
     expect(tightest(usage, now)).toMatchObject({ id: 'seven_day_opus', used: 60 });
     expect(windowName('five_hour')).toEqual(['5-hour limit', '5h']);
-    expect(windowName('seven_day_fable')[0]).toBe('seven day fable');
+    expect(windowName('seven_day_fable')).toEqual(['Weekly Fable limit', 'Fable']);
+    // Every window Claude Code reports has a short name that fits the message box, known or not.
+    expect(windowName('seven_day_overage_included')).toEqual(['Weekly limit, extra usage included', 'Week']);
+    expect(windowName('overage')[1]).toBe('Extra');
+    expect(windowName('seven_day_something_new')).toEqual(['Weekly limit (something new)', 'Week']);
+    expect(windowName('five_hour_new')).toEqual(['5-hour limit (new)', '5h']);
+    expect(windowName('monthly_cap')).toEqual(['Monthly cap', 'Plan']);
   });
 
   it('names the exact model behind a short name, and nothing when the name already is the id', async () => {

@@ -67,6 +67,8 @@ export function ProjectMenu({ project, info, disabled, starting = false, onPick,
               <span className="grow">
                 <span className="title">{entry.name}</span>
                 {entry.hint && <span className="sub">{entry.hint}</span>}
+                {/* The branch, here too: a full Code mode row has no room for it beside the folder's name. */}
+                {entry.id === project?.id && git?.branch && <span className="sub"><GitBranch size={12} /> {git.branch}{git.changed ? `, ${git.changed} changed` : ''}</span>}
               </span>
               {entry.id === project?.id && <Check size={17} className="check" />}
             </button>

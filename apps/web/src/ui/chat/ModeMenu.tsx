@@ -31,8 +31,8 @@ export function ModeMenu({ plan, autonomy, disabled, onTogglePlan, onAutonomy }:
   const Icon = plan ? ListChecks : current.icon;
   return (
     <div className="ctx" ref={wrap}>
-      <button type="button" className="chip press plan-chip" aria-haspopup="menu" aria-expanded={open} aria-pressed={plan || autonomy !== 'ask'} disabled={disabled} onClick={() => setOpen(o => !o)} title={plan ? 'Plan mode: Quo only reads, and suggests a plan. Nothing is changed or run.' : current.sub}>
-        <Icon size={14} /> {plan ? 'Plan' : current.label} <ChevronDown size={13} />
+      <button type="button" className="chip press plan-chip" aria-haspopup="menu" aria-expanded={open} aria-pressed={plan || autonomy !== 'ask'} aria-label={plan ? 'Plan' : current.label} disabled={disabled} onClick={() => setOpen(o => !o)} title={plan ? 'Plan mode: Quo only reads, and suggests a plan. Nothing is changed or run.' : current.sub}>
+        <Icon size={14} /> <span className="chip-label">{plan ? 'Plan' : current.label}</span> <ChevronDown size={13} />
       </button>
       {open && (
         <div className="menu-up glass thick" role="menu">

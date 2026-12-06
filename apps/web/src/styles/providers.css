@@ -70,13 +70,15 @@
 .ctx-pop .check { margin-top: 2px; }
 .menu-up { left: 0; right: auto; width: min(340px, 86vw); padding: 8px; gap: 0; }
 .menu-head { padding: 6px 10px 4px; font-size: var(--t-micro); font-weight: var(--w-strong); color: var(--ink-3); }
-/* Chips give way before anything else in the message box: they shorten with an ellipsis; Send never moves off screen. */
-.composer-bar .chip { white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+/* Chips give way before anything else in the message box: they shorten with an ellipsis; Send never moves off screen. A chip
+   keeps at least its icon, and what doesn't fit is cut at its edge (shrunk past its content, it drew over the chip beside it). */
+.composer-bar .chip { white-space: nowrap; flex: 0 1 auto; min-width: 38px; overflow: hidden; }
 .chip-name { max-width: 15ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-bar > .send, .composer-bar > .icon-btn, .composer-bar > .ctx { flex: none; }
 /* Menus around a chip (the folder, the approval level, Thinking) give way like the chips do, so a full Code mode row never
    pushes Send out of the box; the meters (plan usage, memory) are short and keep their size. */
-.composer-bar > .ctx:has(> .chip) { flex: 0 1 auto; min-width: 0; }
+.composer-bar > .ctx:has(> .chip) { flex: 0 1 auto; min-width: 38px; }
+.composer-bar .chip > svg { flex: none; }
 .composer-bar > .ctx > .chip { max-width: 100%; }
 /* A narrow box drops "Thinking:" before it cuts anything short: the chip still says the level, with the brain icon. */
 .composer { container-type: inline-size; }
@@ -89,8 +91,19 @@
   .composer-bar .ctx-btn > span { display: none; }
   .composer-bar .chip > svg:last-child:not(:first-child) { display: none; }
 }
+/* A full Code mode row (folder, approval level, Thinking, meters) gives way in this order, so Send stays in the box: the branch
+   and "Thinking:" first, then the folder's name shortens, and in a very narrow box (the smallest window with the sidebar
+   open) the approval level and Thinking show their icons only; their names stay in the tooltip and for screen readers. */
+@container (max-width: 860px) {
+  .composer-bar:has(.plan-chip) .chip-prefix, .composer-bar .chip-sub { display: none; }
+}
+@container (max-width: 540px) {
+  .composer-bar:has(.plan-chip) :is(.plan-chip, .thinking-chip) > :is(.chip-label, .chip-name) { display: none; }
+}
 /* The note on where replies go gives way first, before the chips lose their names. */
 .composer-bar > .engine-note { flex: 0 6 auto; min-width: 0; }
+/* With nothing to say (Claude Agent: its plan meter says where), the note takes no room or gap. */
+.composer-bar > .engine-note:empty { display: none; }
 /* A chip with a short label and no ellipsis (the mode: Plan, Ask first…) keeps its size: shrunk, its label ran over the note beside it. */
 .composer-bar .chip.plan-chip { flex: none; }
 /* The menus' anchors around the chips may shrink too (their chips carry the ellipsis). */
