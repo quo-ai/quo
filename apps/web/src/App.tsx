@@ -11,7 +11,6 @@ import { getAccount, refreshAccount, subscribeAccount, type Account } from './cl
 import { isUnlocked } from './cloud/access';
 import { cachedCatalog, loadCatalog, type CloudCatalog, type CloudModel } from './cloud/catalog';
 import { deviceNotice, getDeviceProfile, type DeviceProfile } from './device';
-import { localEngine } from './engine/localEngine';
 import { useFallback } from './net/fallback';
 import { useOnline } from './net/status';
 import { isAppInstalled } from './install';
@@ -221,8 +220,8 @@ export function App() {
     if (!isNarrow()) localStorage.setItem(SIDEBAR_KEY, value ? '1' : '0');
   }, []);
 
+  // Replies in other chats carry on (chat/runs.ts): a new chat or another one doesn't stop them.
   const newChat = useCallback(() => {
-    void localEngine.stop();
     setCurrentId(null);
     if (isNarrow()) setCollapsed(true);
     setTimeout(() => chatRef.current?.focus(), 0);
@@ -341,10 +340,7 @@ export function App() {
   }, []);
 
   function openConversation(id: string) {
-    if (id !== currentId) {
-      void localEngine.stop();
-      setCurrentId(id);
-    }
+    if (id !== currentId) setCurrentId(id);
     if (isNarrow()) setCollapsed(true);
   }
 

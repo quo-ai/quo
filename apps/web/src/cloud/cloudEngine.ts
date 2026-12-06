@@ -21,20 +21,20 @@ export interface CloudResult {
   sources: WebSource[];
 }
 
-let current: AbortController | null = null;
-
-export function stopCloud(): void {
-  current?.abort();
+/** A request's own controller, stopped by the reply's signal: replies in other chats, and side calls, run beside it. */
+export function linkedController(signal?: AbortSignal): AbortController {
+  const controller = new AbortController();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener('abort', () => controller.abort(), { once: true });
+  return controller;
 }
 
 export async function generateCloud(
   modelId: string,
   messages: ChatTurn[],
-  options: { thinking: boolean | 'off' | 'quick' | 'auto' | 'deep'; web?: boolean; onUpdate: (update: GenerationUpdate) => void; onSearch?: (query: string) => void },
+  options: { thinking: boolean | 'off' | 'quick' | 'auto' | 'deep'; web?: boolean; onUpdate: (update: GenerationUpdate) => void; onSearch?: (query: string) => void; /** Stops this request (the chat's Stop). */ signal?: AbortSignal },
 ): Promise<CloudResult> {
-  current?.abort();
-  const controller = new AbortController();
-  current = controller;
+  const controller = linkedController(options.signal);
   const result: CloudResult = { content: '', reasoning: '', stopped: false, charged: 0, balance: null, freeRemaining: null, web: null, sources: [] };
 
   try {
@@ -63,8 +63,6 @@ export async function generateCloud(
   } catch (error) {
     if (controller.signal.aborted) result.stopped = true;
     else throw error;
-  } finally {
-    if (current === controller) current = null;
   }
   return result;
 }

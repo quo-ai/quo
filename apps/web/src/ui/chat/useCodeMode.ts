@@ -4,12 +4,19 @@ import type { CodeSupport } from '../../agent/support';
 import { codeSettings } from '../../codeSettings';
 import { NativeError, type Autonomy, type CodeProject } from '../../native';
 import { toast } from '../Toasts';
+import { isRunning, whenIdle } from '../../chat/runs';
 
 /**
  * Code mode's state for one chat: the running session (a project folder and its
  * tools), plan mode, and when it has to end. It belongs to one chat and one capable
  * model; leaving either ends it, along with whatever was allowed in it.
  */
+/**
+ * Sessions of chats that were left while their reply was still working: kept until that reply ends (chat/runs.ts), and
+ * picked up again if the person comes back to the chat first. Any other session ends when its chat is left.
+ */
+const background = new Map<string, CodeSession>();
+
 export function useCodeMode({ support, conversationId, modelId }: { support: CodeSupport; conversationId: string | undefined; modelId: string | undefined }) {
   const { available, compact, gate, reason } = support;
   const [code, setCode] = useState<CodeSession | null>(null);
@@ -39,11 +46,33 @@ export function useCodeMode({ support, conversationId, modelId }: { support: Cod
   useEffect(() => {
     const before = lastConversation.current;
     lastConversation.current = conversationId;
-    if (before !== undefined && before !== conversationId) end();
+    if (before !== undefined && before !== conversationId) {
+      setCode(session => {
+        if (session && isRunning(before)) {
+          // Its reply is still working: the session goes on in the background, and ends when the reply does.
+          background.set(before, session);
+          whenIdle(before, () => {
+            if (background.get(before) !== session) return;
+            background.delete(before);
+            session.end();
+          });
+        } else session?.end();
+        return null;
+      });
+    }
+    // Back in a chat whose reply kept working here: its session again.
+    const kept = conversationId ? background.get(conversationId) : undefined;
+    if (kept && conversationId) {
+      background.delete(conversationId);
+      setCode(kept);
+    }
   }, [conversationId]);
   useEffect(end, [modelId]);
   useEffect(() => setCaution(false), [modelId]);
-  useEffect(() => () => code?.end(), [code]);
+  // A session put aside for its reply (above) isn't ended here; any other is, when another replaces it.
+  useEffect(() => () => {
+    if (code && ![...background.values()].includes(code)) code.end();
+  }, [code]);
 
   /** `confirm`: the model asked for this folder, so the desktop app asks the person in its own window before opening it. */
   async function start(project: CodeProject, confirm = false): Promise<CodeSession> {

@@ -19,10 +19,9 @@ import { hasImagesToMake, replyWithImage, replyWithImageFollowUp, showingImages 
 import { asImageAsk } from '../images/tags';
 import { ApiError } from '../cloud/api';
 import type { Account } from '../cloud/account';
-import { stopCloud } from '../cloud/cloudEngine';
 import { localEngine } from '../engine/localEngine';
 import { reportNetworkFailure } from '../net/status';
-import { stopOwn } from '../providers/generate';
+import { offlineBusyElsewhere, runStatus, setRunStatus, startRun, stopRun, useRuns } from '../chat/runs';
 import { codeSupport } from '../agent/support';
 import { NativeError } from '../native';
 import type { ModelChoice } from '../models';
@@ -67,10 +66,15 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
   ref,
 ) {
   const [thinking, setThinking] = useState<ThinkChoice>('auto');
-  const [status, setStatus] = useState<ChatStatus>('idle');
-  const [failure, setFailure] = useState<Failure | null>(null);
+  // A reply belongs to its chat (chat/runs.ts): this one's state, while others may be answering too.
+  useRuns();
+  const status: ChatStatus = runStatus(conversation?.id);
+  const shown = useRef(conversation?.id);
+  shown.current = conversation?.id;
+  const [failed, setFailed] = useState<{ chatId: string | undefined; failure: Failure } | null>(null);
+  const failure = failed && failed.chatId === conversation?.id ? failed.failure : null;
+  const setFailure = (next: Failure | null, chatId = conversation?.id) => setFailed(next ? { chatId, failure: next } : null);
   const [undo, setUndo] = useState<Undoable | null>(null);
-  const agentRun = useRef<AbortController | null>(null);
   const runAgain = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   const composer = useRef<ComposerHandle>(null);
@@ -123,11 +127,10 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
   useEffect(() => setUndo(null), [code]);
 
   const stop = () => {
-    stopCloud();
-    stopOwn();
-    agentRun.current?.abort();
+    if (!conversation) return;
+    const local = stopRun(conversation.id);
     code?.stop();
-    void localEngine.stop();
+    if (local) void localEngine.stop();
   };
 
   // Esc stops a reply in progress.
@@ -146,17 +149,14 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     const again: GeneratedImage = { id: newId(), prompt: image.prompt, aspect: image.aspect, status: 'creating', want };
     let current: Conversation = { ...conversation, messages: conversation.messages.map(m => (m.id === messageId ? { ...m, images: [...(m.images ?? []).filter(one => !(one.choose && one.id === image.id)), again] } : m)) };
     onChange(current, true);
-    setStatus('generating');
-    const controller = new AbortController();
-    agentRun.current = controller;
+    const controller = startRun(current.id, false);
     try {
       await makeImages(current.messages, messageId, images => {
         current = { ...current, messages: current.messages.map(m => (m.id === messageId ? { ...m, images } : m)) };
         onChange(current, true);
       }, controller.signal, { chat: choice?.kind ?? 'cloud' });
     } finally {
-      agentRun.current = null;
-      setStatus('idle');
+      setRunStatus(current.id, 'idle', controller);
     }
   }
 
@@ -183,7 +183,11 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     });
     onChange(current, true, created);
     if (code) rememberChatProject(current.id, code.project.id);
-    const target: ReplyTarget = { prior: modelMessages(current.messages.filter(m => m.id !== assistant.id)), update, setStatus, onContext: (tokens, exact) => setLive({ tokens, exact }), chatId: current.id, thinking };
+    // This reply's own controller and status (chat/runs.ts): Stop, and every route below, use them.
+    const chatId = current.id;
+    const controller = startRun(chatId, choice.kind === 'local');
+    const setStatus = (next: ChatStatus) => setRunStatus(chatId, next, controller);
+    const target: ReplyTarget = { prior: modelMessages(current.messages.filter(m => m.id !== assistant.id)), update, setStatus, onContext: (tokens, exact) => shown.current === chatId && setLive({ tokens, exact }), chatId, thinking, signal: controller.signal };
 
     beginGeneration(); // Quo Sync waits until the reply is finished
     try {
@@ -199,47 +203,29 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
         // Right after an image in an offline chat, the message asked for a picture (a side call decided): the reply is that image.
       } else if (code && (choice.kind === 'local' || choice.model.agent || (choice.kind === 'cloud' && choice.model.agentLight))) {
         setStatus('generating');
-        const controller = new AbortController();
-        agentRun.current = controller;
         code.webOn = searching;
-        try {
-          const changes = await replyWithAgent(choice, code, controller.signal, target);
-          if (changes > 0) setUndo({ messageId: assistant.id, count: changes });
-        } finally {
-          agentRun.current = null;
-        }
+        const changes = await replyWithAgent(choice, code, controller.signal, target);
+        if (changes > 0) setUndo({ messageId: assistant.id, count: changes });
       } else if (folderless) {
         // No folder yet: the model answers, or asks for one with open_project if the request needs the person's files.
         setStatus('generating');
-        const controller = new AbortController();
-        agentRun.current = controller;
-        try {
-          const changes = await replyWithAgent(choice, null, controller.signal, target, {
-            open: async (kind, name) => {
-              const opened = await codeMode.openProject(kind, name);
-              if (opened.session) {
-                rememberChatProject(current.id, opened.session.project.id);
-                opened.session.webOn = searching; // the settings say whether models may search; the model decides when
-              }
-              return opened;
-            },
-            web: searching,
-            webSessionId: current.id,
-          });
-          if (changes > 0) setUndo({ messageId: assistant.id, count: changes });
-        } finally {
-          agentRun.current = null;
-        }
+        const changes = await replyWithAgent(choice, null, controller.signal, target, {
+          open: async (kind, name) => {
+            const opened = await codeMode.openProject(kind, name);
+            if (opened.session) {
+              rememberChatProject(current.id, opened.session.project.id);
+              opened.session.webOn = searching; // the settings say whether models may search; the model decides when
+            }
+            return opened;
+          },
+          web: searching,
+          webSessionId: current.id,
+        });
+        if (changes > 0) setUndo({ messageId: assistant.id, count: changes });
       } else if (searching && thinking === startLevel && (choice.kind === 'own' || choice.kind === 'local') && sent.length === 0) {
         // Web search with a model that calls tools. (A message with photos or documents goes the ordinary way.)
         setStatus('generating');
-        const controller = new AbortController();
-        agentRun.current = controller;
-        try {
-          await replyWithWeb(choice, current.id, controller.signal, target);
-        } finally {
-          agentRun.current = null;
-        }
+        await replyWithWeb(choice, current.id, controller.signal, target);
       } else if (choice.kind === 'cloud') {
         // The server offers the model its search tool, also when a message skipped the tool loop (photos, a thinking level).
         const searched = await replyInCloud(choice, isLevel(thinking) ? thinking : 'auto', target, { web: web.on });
@@ -255,14 +241,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       // Images the reply asked for, made one after another (Stop ends them too).
       if (hasImagesToMake(current.messages.find(m => m.id === assistant.id))) {
         setStatus('generating');
-        const controller = new AbortController();
-        agentRun.current = controller;
-        try {
-          // Each where its chat runs, or where the person chose (images/place.ts).
-          await makeImages(current.messages, assistant.id, images => update({ images }, true), controller.signal, { chat: choice.kind });
-        } finally {
-          agentRun.current = null;
-        }
+        // Each where its chat runs, or where the person chose (images/place.ts).
+        await makeImages(current.messages, assistant.id, images => update({ images }, true), controller.signal, { chat: choice.kind });
       }
     } catch (err) {
       if (!(err instanceof ApiError)) console.error(err);
@@ -271,7 +251,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
         : err instanceof NativeError && err.code !== 'failed'
           ? { code: 'local_failed', message: err.message }
           : { code: 'local_failed', message: 'The model couldn’t answer. Try a smaller model, or reload the page.' };
-      setFailure(failed);
+      setFailure(failed, chatId);
       if (failed.code === 'offline' || failed.code === 'provider_unreachable') reportNetworkFailure();
       // The chat may have been moved to the offline model: the message runs again there, once.
       runAgain.current = Boolean(onFailure?.(failed));
@@ -279,7 +259,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       onChange(current, true);
     } finally {
       endGeneration();
-      setLive(null);
+      if (shown.current === chatId) setLive(null);
       setStatus('idle');
     }
   }
@@ -287,7 +267,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
   /** The model writes notes on the conversation, and it goes on from those. Returns the conversation with them added, or null if that failed. */
   async function summarizeConversation(base: Conversation, automatic: boolean): Promise<Conversation | null> {
     if (!choice) return null;
-    setStatus('generating');
+    const controller = startRun(base.id, choice.kind === 'local');
+    const setStatus = (next: ChatStatus) => setRunStatus(base.id, next, controller);
     beginGeneration();
     try {
       const notes = await summarize(choice, base.messages, { contextSize: code && choice.kind === 'local' ? AGENT_CONTEXT : undefined });
@@ -477,6 +458,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
         thinkingLevels={levels}
         onThinking={setThinking}
         freeLeft={cloud && choice.model.free && account ? account.free.remaining : null}
+        blocked={choice?.kind === 'local' && offlineBusyElsewhere(conversation?.id) ? 'Your offline model is still answering in another chat. Wait for it, or stop it there.' : null}
         onSend={send}
         onStop={stop}
       />

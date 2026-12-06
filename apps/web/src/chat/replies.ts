@@ -55,6 +55,8 @@ export interface ReplyTarget {
   chatId?: string;
   /** The person's Thinking choice; Code mode passes it on only where it applies (thinkingInCode in chat/thinking.ts). */
   thinking?: ThinkChoice;
+  /** This chat's Stop (chat/runs.ts): replies in other chats run on. */
+  signal?: AbortSignal;
 }
 
 /** How much of a conversation to send a model whose window is `model.contextTokens`: about 70% of it, in characters. */
@@ -190,7 +192,7 @@ export async function replyWithWeb(choice: OwnChoice | LocalChoice, sessionId: s
 }
 
 /** Whether the web search that was asked for ran (see CloudResult.web). */
-export async function replyInCloud(choice: CloudChoice, thinking: ThinkLevel, { prior, update, setStatus }: ReplyTarget, options: { web?: boolean } = {}): Promise<CloudResult['web']> {
+export async function replyInCloud(choice: CloudChoice, thinking: ThinkLevel, { prior, update, setStatus, signal }: ReplyTarget, options: { web?: boolean } = {}): Promise<CloudResult['web']> {
   setStatus('generating');
   const history = buildContext(CLOUD_PROMPT + noteFor(choice), prior, CLOUD_CONTEXT.contextSize, CLOUD_CONTEXT.maxTokens, choice.model.vision ? MAX_REMOTE_IMAGES : 0);
   const searches = new SearchSteps();
@@ -198,6 +200,7 @@ export async function replyInCloud(choice: CloudChoice, thinking: ThinkLevel, { 
   const result = await generateCloud(choice.model.id, history, {
     thinking: wireThinking(choice, thinking),
     web: options.web,
+    signal,
     onUpdate: ({ content, reasoning }) => {
       text = content.length;
       const settled = searches.answering(text);
@@ -212,7 +215,7 @@ export async function replyInCloud(choice: CloudChoice, thinking: ThinkLevel, { 
 }
 
 /** A model at a provider the user reached with their own key: straight from this computer to the provider, nothing through Quo. */
-export async function replyOwn(choice: OwnChoice, { prior, update, setStatus }: ReplyTarget, options: { web?: boolean; thinking?: ThinkChoice } = {}): Promise<void> {
+export async function replyOwn(choice: OwnChoice, { prior, update, setStatus, signal }: ReplyTarget, options: { web?: boolean; thinking?: ThinkChoice } = {}): Promise<void> {
   setStatus('generating');
   const history = buildContext(CLOUD_PROMPT + noteFor(choice), prior, Math.min(choice.model.contextTokens ?? CLOUD_CONTEXT.contextSize, 64_000), CLOUD_CONTEXT.maxTokens, MAX_REMOTE_IMAGES);
   const searches = new SearchSteps();
@@ -223,7 +226,7 @@ export async function replyOwn(choice: OwnChoice, { prior, update, setStatus }: 
     const named = words.length ? searches.name(words.at(-1) ?? '') : null;
     const settled = searches.answering(content.length);
     update({ content, reasoning, ...(settled ?? named ? { steps: settled ?? named! } : {}) }, false);
-  }, options);
+  }, { ...options, signal });
   const steps = searches.finish(false, result.stopped);
   update({ content: result.content, reasoning: result.reasoning || undefined, stopped: result.stopped || undefined, usage: result.usage ?? undefined, served: result.model, steps, sources: result.sources.length ? result.sources : undefined }, true);
 }

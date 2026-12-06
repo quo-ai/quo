@@ -21,6 +21,7 @@ import { useVoiceInput } from '../useVoiceInput';
 import type { ChatStatus } from './types';
 import type { CodeMode } from './useCodeMode';
 import { useAttachments } from './useAttachments';
+import { toast } from '../Toasts';
 
 export interface ComposerHandle {
   focus: () => void;
@@ -43,13 +44,15 @@ interface ComposerProps {
   onThinking: (level: ThinkChoice) => void;
   /** Free cloud messages left today, when the model is the free one. */
   freeLeft: number | null;
+  /** Why a message can't go now (the offline model is answering another chat): said, and the draft kept. */
+  blocked?: string | null;
   onSend: (text: string, attachments: Attachment[]) => void;
   onStop: () => void;
 }
 
 /** The message box and the row of controls under it. */
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { choice, status, conversationId, codeMode, context, commands, lastUserText, thinking, thinkingLevels, onThinking, freeLeft, onSend, onStop },
+  { choice, status, conversationId, codeMode, context, commands, lastUserText, thinking, thinkingLevels, onThinking, freeLeft, blocked, onSend, onStop },
   ref,
 ) {
   const [input, setInput] = useState('');
@@ -130,6 +133,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   function send() {
     const trimmed = input.trim();
     if ((!trimmed && !files.attachments.length) || busy || !choice) return;
+    if (blocked) return void toast(blocked);
     const sent = files.attachments;
     setInput('');
     files.clear();

@@ -7,6 +7,7 @@ import type { Conversation } from '../chat/types';
 import { useSyncStatus } from '../sync';
 import { QuoMark } from './QuoMark';
 import { ImagesSheet, imagesIn } from './ImagesSheet';
+import { isRunning, useRuns } from '../chat/runs';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD_KEY = isMac ? '⌘' : 'Ctrl';
@@ -31,6 +32,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ conversations, currentId, installedCount, account, onOpenAccount, onNewChat, onOpen, onDelete, onCollapse, onOpenModels, onOpenSettings, onOpenPro, onGetApp, notice }: SidebarProps) {
+  useRuns(); // the answering marks follow replies as they start and end
   const [imagesOpen, setImagesOpen] = useState(false);
   const imageCount = useMemo(() => imagesIn(conversations).length, [conversations]);
   const sync = useSyncStatus();
@@ -69,6 +71,8 @@ export function Sidebar({ conversations, currentId, installedCount, account, onO
                 <div key={conversation.id} className={`chat-item${conversation.id === currentId ? ' active' : ''}`}>
                   <button className="chat-open" onClick={() => onOpen(conversation.id)} aria-current={conversation.id === currentId}>
                     <span className="chat-title">{conversation.title}</span>
+                    {/* Still answering, in the background or here (chat/runs.ts). */}
+                    {isRunning(conversation.id) && <><span className="chat-running" aria-hidden="true" /><span className="vh">, answering</span></>}
                     {conversation.messages.some(message => message.cloud || message.own) && <><Cloud size={13} className="chat-cloud" aria-hidden="true" /><span className="vh">, used a cloud model</span></>}
                   </button>
                   <button className="icon-btn" onClick={() => onDelete(conversation)} aria-label={`Delete “${conversation.title}”`}>

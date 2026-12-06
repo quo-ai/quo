@@ -4,6 +4,7 @@ import type { OwnModel } from './ownModels';
 import type { ProviderInfo } from './registry';
 import type { ThinkChoice } from '../../shared/thinking';
 import type { WebSource } from '../../shared/webSources';
+import { linkedController } from '../cloud/cloudEngine';
 
 /** A reply from a model reached with the user's own key. Like the cloud engine: the text so far goes through onUpdate. */
 
@@ -19,20 +20,13 @@ export interface OwnResult {
 }
 
 const CHAT_MAX_TOKENS = 4096;
-let current: AbortController | null = null;
-
-export function stopOwn(): void {
-  current?.abort();
-}
 
 /**
  * `web`: offer the model the provider's own search tool (OpenRouter's, Anthropic's); the model decides whether to search.
  * `thinking`: the person's choice, for a model that takes one. `oneOff`: a side call, such as notes on the chat.
  */
-export async function generateOwn(provider: ProviderInfo, model: OwnModel, messages: ChatTurn[], onUpdate: (update: GenerationUpdate & { searches?: string[] }) => void, options: { web?: boolean; thinking?: ThinkChoice; oneOff?: boolean } = {}): Promise<OwnResult> {
-  current?.abort();
-  const controller = new AbortController();
-  current = controller;
+export async function generateOwn(provider: ProviderInfo, model: OwnModel, messages: ChatTurn[], onUpdate: (update: GenerationUpdate & { searches?: string[] }) => void, options: { web?: boolean; thinking?: ThinkChoice; oneOff?: boolean; /** Stops this request (the chat's Stop). */ signal?: AbortSignal } = {}): Promise<OwnResult> {
+  const controller = linkedController(options.signal);
   const result: OwnResult = { content: '', reasoning: '', stopped: false, usage: null, sources: [] };
   try {
     const reply = await chatWithProvider(
@@ -57,8 +51,6 @@ export async function generateOwn(provider: ProviderInfo, model: OwnModel, messa
   } catch (error) {
     if (controller.signal.aborted) result.stopped = true;
     else throw error;
-  } finally {
-    if (current === controller) current = null;
   }
   return result;
 }

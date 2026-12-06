@@ -115,6 +115,8 @@
 .gen-image.failed .gen-frame::before, .gen-frame .bar { display: none; }
 
 /* A model loading, or speech being turned into text (the message box's note): the sweep before the words. */
+/* A chat still answering, in the sidebar: the same sweep, small. */
+.chat-running { flex: none; width: 16px; height: 6px; background: var(--made); mask: var(--dither-sweep) 0 0 / 64px 8px repeat-x; animation: dither-run 1s steps(32) infinite; }
 .engine-note.working::before { content: ''; display: inline-block; width: 32px; height: 8px; margin-right: 8px; vertical-align: 0.05em; background: var(--made); mask: var(--dither-sweep) 0 0 / 64px 8px repeat-x; animation: dither-run 1s steps(32) infinite; }
 
 /* A model downloading or being set up: the sweep runs along the filled part. */
@@ -128,7 +130,7 @@
 
 /* Windows contrast themes paint every background the page's own colour: the dither is drawn in the text colour. */
 @media (forced-colors: active) {
-  .typing .bar, .caret, .step-working, .reasoning.thinking summary::after, .engine-note.working::before,
+  .typing .bar, .caret, .step-working, .reasoning.thinking summary::after, .engine-note.working::before, .chat-running,
   .step.running :is(.step-row, summary)::after, .composer.busy::after, .msg.live .md:not(.muted) > .code:last-child code::after {
     background: CanvasText; forced-color-adjust: none;
   }
