@@ -29,7 +29,8 @@ export interface AgentDeps {
   /** One request to the model. `onText` gets its words as they arrive. */
   askModel: (messages: AgentMessage[], onText: (text: string) => void) => Promise<StepReply>;
   /** Runs a tool in the desktop app. Never throws: failures come back as { ok: false }. */
-  runTool: (name: string, args: Record<string, unknown>) => Promise<ToolResult>;
+  /** `progress`: what a helper has done so far (the task tool), shown in its step while it works. */
+  runTool: (name: string, args: Record<string, unknown>, progress?: (done: string[]) => void) => Promise<ToolResult>;
   /** Called whenever there's something new to show. */
   onUpdate: (state: { steps: AgentStep[]; text: string }) => void;
   signal: AbortSignal;
@@ -111,7 +112,7 @@ export function trimToolOutput(messages: AgentMessage[], limit = CONTEXT_CHARS):
 
 /** How many files the agent changed (created, edited or replaced) in these steps. */
 export function countChanges(steps: AgentStep[]): number {
-  return steps.filter(step => (step.tool === 'edit_file' || step.tool === 'write_file') && step.status === 'done').length;
+  return steps.reduce((count, step) => count + ((step.tool === 'edit_file' || step.tool === 'write_file') && step.status === 'done' ? 1 : step.changes ?? 0), 0);
 }
 
 /** About how many tokens a conversation takes (3.5 characters to a token, the same rough count as the rest of the app). */
@@ -240,8 +241,14 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
         ? { ok: false, text: 'The arguments weren’t valid JSON. Send them again as a JSON object.' }
         : deps.signal.aborted ? { ok: false, text: 'Stopped by the user.', display: { kind: 'error' } }
           : repeats >= REPEATS_ALLOWED ? { ok: false, text: REPEATED, display: { kind: 'error' } } : null;
-      if (args !== null && !refused && PARALLEL_TOOLS.has(call.name)) {
-        pending.push({ call, step, args, promise: deps.runTool(call.name, args) });
+      // What a helper has done so far, in its step while it works.
+      const progress = (done: string[]) => {
+        step.detail = { kind: 'output', body: done.map(line => `• ${line}`).join('\n') };
+        show();
+      };
+      // Helpers that change things run one at a time (two could edit the same file); the looking kind runs alongside.
+      if (args !== null && !refused && PARALLEL_TOOLS.has(call.name) && !(call.name === 'task' && args.kind === 'change')) {
+        pending.push({ call, step, args, promise: deps.runTool(call.name, args, progress) });
         continue;
       }
       if (await flush()) {
@@ -249,7 +256,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
         show();
         return { ...outcome, stopped: true };
       }
-      record(call, step, args, refused ?? await deps.runTool(call.name, args as Record<string, unknown>));
+      record(call, step, args, refused ?? await deps.runTool(call.name, args as Record<string, unknown>, progress));
       if (deps.signal.aborted) return { ...outcome, stopped: true };
     }
     if (await flush()) return { ...outcome, stopped: true };

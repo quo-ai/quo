@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeDone, describeRunning } from '../describe';
-import { CONTEXT_CHARS, MAX_STEPS, TRIM_RESULTS_STEP, estimateTokens, parseArguments, runAgent, trimToolOutput, type AgentDeps } from '../loop';
+import { CONTEXT_CHARS, MAX_STEPS, countChanges, TRIM_RESULTS_STEP, estimateTokens, parseArguments, runAgent, trimToolOutput, type AgentDeps } from '../loop';
 import type { AgentMessage, StepReply, ToolResult } from '../types';
 
 const reply = (patch: Partial<StepReply> = {}): StepReply => ({ content: '', toolCalls: [], finish: 'stop', charged: 0.5, balance: 20, ...patch });
@@ -162,6 +162,21 @@ describe('the agent loop', () => {
     const outcome = await runAgent(user, deps);
     expect(outcome.text).toBe('Both found.');
     expect(log.slice(0, 2)).toEqual(['start a', 'start b']);
+  });
+
+  it('runs helpers that make changes one at a time, and counts the files they changed for Undo', async () => {
+    const { deps } = script([reply({ toolCalls: [call('t1', 'task', { description: 'a', prompt: 'Change A', kind: 'change' }), call('t2', 'task', { description: 'b', prompt: 'Change B', kind: 'change' })], finish: 'tool_calls' }), reply({ content: 'Both changed.' })]);
+    const log: string[] = [];
+    deps.runTool = async (_name, args, progress) => {
+      log.push(`start ${args.description}`);
+      progress?.([`Edited ${args.description}.ts`]);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      log.push(`end ${args.description}`);
+      return { ok: true, text: 'report', display: { kind: 'task', job: 'change', description: String(args.description), steps: 3, report: 'report', done: [], changes: 2 } };
+    };
+    const outcome = await runAgent(user, deps);
+    expect(log).toEqual(['start a', 'end a', 'start b', 'end b']);
+    expect(countChanges(outcome.steps)).toBe(4);
   });
 
   it('with no limit, keeps going past every limit there was until the model is done', async () => {

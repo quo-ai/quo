@@ -9,6 +9,8 @@ export interface AgentStep {
   text?: string;
   /** More to show when the step is opened: a diff, or a command's output. */
   detail?: { kind: 'diff' | 'output' | 'plan'; body: string };
+  /** Files a helper changed (the task tool, kind "change"), so Undo takes them back with the rest of the reply. */
+  changes?: number;
 }
 
 /** What a tool gave back (apps/desktop/src/agent/session.js). */

@@ -12,7 +12,7 @@ import type { AgentMessage, StepReply } from './types';
 export async function askAgentModel(
   modelId: string,
   messages: AgentMessage[],
-  options: { tools: string[]; project: string; platform: string; instructions?: { file: string; text: string } | null; signal: AbortSignal; onText: (text: string) => void; /** A helper started by the task tool: read-only, with its own prompt. */ role?: 'explore' | 'summarize'; /** From tool servers the person added (desktop). */ toolServers?: ToolServerTool[] },
+  options: { tools: string[]; project: string; platform: string; instructions?: { file: string; text: string } | null; signal: AbortSignal; onText: (text: string) => void; /** A helper started by the task tool: read-only, with its own prompt. */ role?: 'explore' | 'worker' | 'summarize'; /** From tool servers the person added (desktop). */ toolServers?: ToolServerTool[] },
 ): Promise<StepReply> {
   const response = await apiFetch('chat', {
     body: { model: modelId, messages, agent: { tools: options.tools, project: options.project, platform: options.platform, environment: deviceInfo(), ...(options.role ? { role: options.role } : {}), ...(options.instructions ? { instructions: options.instructions } : {}), ...(options.toolServers?.length && !options.role ? { toolServers: options.toolServers } : {}) } },

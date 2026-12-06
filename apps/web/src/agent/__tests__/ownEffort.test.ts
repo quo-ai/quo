@@ -14,7 +14,7 @@ const { askOwnAgentModel } = await import('../own');
 const { CLAUDE_AGENT } = await import('../../providers/claudeAgent');
 const ANTHROPIC = { id: 'anthropic', name: 'Anthropic', protocol: 'anthropic' as const, baseUrl: 'https://api.anthropic.com/v1', usage: true };
 const model = (provider: string) => ({ id: `${provider}:m`, provider, apiModel: 'claude-opus-5-5', name: 'Opus', agent: true, thinking: ['auto' as const, 'low' as const, 'high' as const, 'max' as const] });
-const ask = (provider: typeof CLAUDE_AGENT, effort?: string, role?: 'explore' | 'summarize') =>
+const ask = (provider: typeof CLAUDE_AGENT, effort?: string, role?: 'explore' | 'worker' | 'summarize') =>
   askOwnAgentModel(provider, model(provider.id), [{ role: 'user', content: 'Fix the test' }], { tools: ['read_file'], project: 'p', platform: 'linux', signal: new AbortController().signal, onText: () => {}, effort: effort as never, ...(role ? { role } : {}) });
 
 describe('the Thinking choice in Code mode', () => {

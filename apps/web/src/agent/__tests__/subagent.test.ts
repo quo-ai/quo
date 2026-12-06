@@ -86,3 +86,32 @@ describe('helpers asked for together', () => {
     expect(Date.now() - started).toBeLessThan(20 * (HELPERS_AT_ONCE + 2)); // together, not one after another
   });
 });
+
+describe('a helper that makes a change', () => {
+  it('edits and runs commands through the session, and can never commit, push, start helpers, open folders or search', async () => {
+    const every = ['list_directory', 'read_file', 'find_files', 'search_text', 'edit_file', 'write_file', 'run_command', 'command_output', 'stop_command', 'git_commit', 'git_push', 'task', 'open_project', 'web_search', 'mcp__github__create_issue'];
+    const tries = every.map((name, i) => call(`c${i}`, name, { path: 'a.ts' }));
+    const h = helper([reply({ toolCalls: tries, finish: 'tool_calls' }), reply({ content: 'Changed a.ts:3.' })]);
+    const result = await runSubagent({ description: 'fix it', prompt: 'Fix the bug in a.ts', kind: 'change' }, { ...h.deps, tools: every });
+    expect(h.ran).toEqual(['list_directory', 'read_file', 'find_files', 'search_text', 'edit_file', 'write_file', 'run_command', 'command_output', 'stop_command']);
+    // (Six refusals in one step also trip the loop's "keeps failing" stop, as they should.)
+    expect(result.display).toMatchObject({ kind: 'task', job: 'change', changes: 2 });
+    expect((result.display as { done: string[] }).done.length).toBe(every.length);
+  });
+
+  it('can only read in plan mode, and a looking helper never gets more than the reading tools, whatever is handed in', async () => {
+    const plan = helper([reply({ toolCalls: [call('c1', 'edit_file', { path: 'a.ts' }), call('c2', 'read_file', { path: 'a.ts' })], finish: 'tool_calls' }), reply({ content: 'A plan.' })]);
+    await runSubagent({ description: 'x', prompt: 'Change a.ts', kind: 'change' }, { ...plan.deps, tools: ['list_directory', 'read_file', 'find_files', 'search_text'] });
+    expect(plan.ran).toEqual(['read_file']);
+    const look = helper([reply({ toolCalls: [call('c1', 'edit_file', { path: 'a.ts' }), call('c2', 'run_command', { command: 'ls' })], finish: 'tool_calls' }), reply({ content: 'Looked.' })]);
+    await runSubagent({ description: 'x', prompt: 'Where is it?' }, { ...look.deps, tools: ['edit_file', 'run_command'] });
+    expect(look.ran).toEqual([]);
+  });
+
+  it('tells the chat what it has done as it goes', async () => {
+    const h = helper([reply({ toolCalls: [call('c1', 'read_file', { path: 'a.ts' })], finish: 'tool_calls' }), reply({ content: 'done' })]);
+    const seen: string[][] = [];
+    await runSubagent({ description: 'x', prompt: 'Look', kind: 'change' }, { ...h.deps, tools: ['read_file'], onProgress: done => seen.push(done) });
+    expect(seen.at(-1)?.length).toBe(1);
+  });
+});

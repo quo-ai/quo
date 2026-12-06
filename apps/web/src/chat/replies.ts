@@ -1,4 +1,4 @@
-import { FREE_CODE_CHARS, FREE_CODE_STEPS, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
+import { CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
 import { runAgent, countChanges, CONTEXT_CHARS } from '../agent/loop';
 import { agentContextChars, askLocalAgentModel, prepareLocalAgent } from '../agent/local';
 import { askOwnAgentModel } from '../agent/own';
@@ -90,7 +90,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
   const platform = session?.info.platform ?? (typeof window !== 'undefined' ? window.quoDesktop?.platform : undefined) ?? 'linux';
   // Each request carries a fresh environment note (the clock moves, plan mode can be switched) for the models the app prompts;
   // Quo's own cloud models get the same from the server.
-  const options = (onText: (text: string) => void, extra: { tools?: string[]; role?: 'explore' | 'summarize' } = {}) => {
+  const options = (onText: (text: string) => void, extra: { tools?: string[]; role?: 'explore' | 'worker' | 'summarize' } = {}) => {
     const tools = toolsNow();
     return {
       tools,
@@ -105,7 +105,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       ...extra,
     };
   };
-  const ask = (extra: { tools?: string[]; role?: 'explore' | 'summarize' } = {}): ((messages: AgentMessage[], onText: (text: string) => void) => Promise<StepReply>) =>
+  const ask = (extra: { tools?: string[]; role?: 'explore' | 'worker' | 'summarize' } = {}): ((messages: AgentMessage[], onText: (text: string) => void) => Promise<StepReply>) =>
     choice.kind === 'own'
       ? (messages, onText) => askOwnAgentModel(choice.provider, choice.model, messages, options(onText, extra))
       : choice.kind === 'local'
@@ -129,7 +129,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
           },
         }),
     ...(windowChars ? { contextChars: windowChars } : {}),
-    runTool: async (name, args) => {
+    runTool: async (name, args, progress) => {
       if (name === FOLDER_TOOL) {
         if (!folder) return { ok: false, text: 'A folder can’t be opened here.', display: { kind: 'error' } };
         const opened = await openProjectTool(args, session, folder);
@@ -142,9 +142,12 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       if (isToolServerTool(name)) return session ? session.run(name, args) : runToolServerTool(chatId ?? 'chat', name, args, signal);
       if (!session) return { ok: false, text: 'No folder is open yet. Call open_project first if the request needs the person’s files.', display: { kind: 'error' } };
       const active = session;
-      return name === TASK_TOOL
-        ? runSubagent(args, { askModel: ask({ tools: READ_ONLY_TOOLS, role: 'explore' }), runTool: (tool, toolArgs) => active.run(tool, toolArgs), signal, contextChars: windowChars, onCost: charged => (helperCost += charged) })
-        : active.run(name, args);
+      if (name !== TASK_TOOL) return active.run(name, args);
+      // A helper (agent/subagent.ts): one that looks reads only; one that makes a change has the session's editing tools
+      // (none in plan mode), through this session, so its edits and commands are approved as the agent's are.
+      const change = args.kind === 'change';
+      const tools = change ? CHANGE_HELPER_TOOLS.filter(tool => active.tools.includes(tool)) : READ_ONLY_TOOLS;
+      return runSubagent(args, { askModel: ask({ tools, role: change ? 'worker' : 'explore' }), tools, runTool: (tool, toolArgs) => active.run(tool, toolArgs), signal, contextChars: windowChars, onCost: charged => (helperCost += charged), onProgress: progress });
     },
     onUpdate: ({ steps, text }) => update({ content: text, steps }, false),
     onContext,

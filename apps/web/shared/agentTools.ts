@@ -136,12 +136,13 @@ export const AGENT_TOOLS: AgentTool[] = [
   },
   {
     name: 'task',
-    description: 'Give one question to a helper that reads the project and reports back, so your own context stays small. Use it for questions that need many reads: where and how something is handled, what uses an interface, how a module works. The helper sees none of this conversation: say exactly what to find and what to report. It can only read. Separate questions can go to separate helpers in the same step: they run at the same time. It costs a few steps, so do not use it when one search is enough.',
+    description: 'Give one job to a helper, so your own context stays small. kind "look" (the default): it reads the project and reports back; use it for questions that need many reads (where and how something is handled, what uses an interface, how a module works). Separate questions can go to separate look helpers in the same step: they run at the same time. kind "change": it makes one self-contained change (edits files, runs commands; the user approves each as for you) and reports what it changed; change helpers run one at a time, and cannot commit or push. The helper sees none of this conversation: say exactly what to do and what to report. It costs steps, so do not use it when you can do the job in a few.',
     parameters: {
       type: 'object',
       properties: {
         description: { type: 'string', description: 'What it is for, in a few words.' },
-        prompt: { type: 'string', description: 'The full question for the helper, with everything it needs to know.' },
+        prompt: { type: 'string', description: 'The full job for the helper, with everything it needs to know.' },
+        kind: { type: 'string', enum: ['look', 'change'], description: 'look: read and report (default). change: make one change and report it.' },
       },
       required: ['description', 'prompt'],
     },
@@ -241,6 +242,12 @@ export const AGENT_TOOLS: AgentTool[] = [
 export const AGENT_TOOL_NAMES = AGENT_TOOLS.map(tool => tool.name);
 export const WEB_TOOLS = ['web_search', 'fetch_url'];
 export const READ_ONLY_TOOLS = ['list_directory', 'read_file', 'find_files', 'search_text'];
+/**
+ * What a helper that makes a change (the task tool, kind "change") may use: the reading tools, editing and commands, each
+ * approved like the main agent's. Never task (no helpers of its own), open_project, update_plan, open_in_browser, open_repo,
+ * git_commit, git_push, the web tools or the person's tool servers: those stay with the main agent.
+ */
+export const CHANGE_HELPER_TOOLS = [...READ_ONLY_TOOLS, 'edit_file', 'write_file', 'run_command', 'command_output', 'stop_command'];
 
 /** The tools this app build says it has, in the shape the model API takes. At least the reading tools must be there. */
 export function toolDefinitions(names: string[]) {

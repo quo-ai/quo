@@ -39,7 +39,7 @@ export function describeRunning(tool: string, args: Args): string {
     case 'open_project': return args.kind === 'new' ? 'Making a folder for this…' : 'Looking for your project folder…';
     case 'command_output': return `Checking ${text(args.id, 'a background command')}…`;
     case 'stop_command': return `Stopping ${text(args.id, 'a background command')}…`;
-    case 'task': return `Helper: ${clip(text(args.description, 'looking into it'), 60)}…`;
+    case 'task': return args.kind === 'change' ? `Helper making a change: ${clip(text(args.description, 'a change'), 60)}…` : `Helper: ${clip(text(args.description, 'looking into it'), 60)}…`;
     case 'update_plan': return 'Updating the plan…';
     case 'git_commit': return 'Waiting for your OK to commit…';
     case 'git_push': return 'Waiting for your OK to push…';
@@ -50,7 +50,7 @@ export function describeRunning(tool: string, args: Args): string {
   }
 }
 
-export function describeDone(tool: string, args: Args, result: ToolResult): Pick<AgentStep, 'title' | 'status' | 'detail'> {
+export function describeDone(tool: string, args: Args, result: ToolResult): Pick<AgentStep, 'title' | 'status' | 'detail' | 'changes'> {
   const display = result.display ?? {};
   if (display.denied) {
     if (display.kind === 'tool') return { status: 'declined', title: `You declined ${serverTool(tool)}` };
@@ -70,7 +70,14 @@ export function describeDone(tool: string, args: Args, result: ToolResult): Pick
     case 'background': return { status: 'done', title: `Started ${clip(text(display.command), 50)} in the background (${text(display.id)})` };
     case 'background_output': return { status: 'done', title: `${text(display.id)} ${text(display.state)}: ${clip(text(display.command), 40)}`, detail: text(display.output) ? { kind: 'output', body: text(display.output) } : undefined };
     case 'background_stop': return { status: 'done', title: `Stopped ${text(display.id)}: ${clip(text(display.command), 50)}` };
-    case 'task': return { status: 'done', title: `Helper done: ${clip(text(display.description), 60)} (${plural(Number(display.steps ?? 0), 'step')})`, detail: text(display.report) ? { kind: 'output', body: text(display.report) } : undefined };
+    case 'task': {
+      // What the helper did, step by step, then its report: so its work can be opened, not only its answer.
+      const done = Array.isArray(display.done) ? (display.done as unknown[]).map(String) : [];
+      const body = [done.map(line => `• ${line}`).join('\n'), text(display.report)].filter(Boolean).join('\n\n');
+      const changes = Number(display.changes ?? 0);
+      const facts = [plural(Number(display.steps ?? 0), 'step'), changes ? `${plural(changes, 'file')} changed` : ''].filter(Boolean).join(', ');
+      return { status: 'done', title: `${display.job === 'change' ? 'Helper made a change' : 'Helper done'}: ${clip(text(display.description), 60)} (${facts})`, detail: body ? { kind: 'output', body } : undefined, ...(changes ? { changes } : {}) };
+    }
     case 'plan': {
       const items = Array.isArray(display.items) ? display.items as { step?: string; status?: string }[] : [];
       const done = items.filter(item => item.status === 'completed').length;
@@ -117,7 +124,7 @@ function verb(tool: string, args: Args): string {
     case 'open_project': return args.kind === 'new' ? 'Making a folder' : 'Opening your project folder';
     case 'command_output': return `Checking ${text(args.id, 'a background command')}`;
     case 'stop_command': return `Stopping ${text(args.id, 'a background command')}`;
-    case 'task': return `Helper: ${clip(text(args.description, 'looking into it'), 60)}`;
+    case 'task': return args.kind === 'change' ? `Helper making a change: ${clip(text(args.description, 'a change'), 60)}` : `Helper: ${clip(text(args.description, 'looking into it'), 60)}`;
     case 'update_plan': return 'Updating the plan';
     case 'git_commit': return 'Committing';
     case 'git_push': return 'Pushing';

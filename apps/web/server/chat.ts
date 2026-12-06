@@ -9,7 +9,7 @@ import { FREE_BUDGET_MESSAGE, freeBudgetReached, freeRemaining, refundFreeMessag
 import { HttpError, readJson } from './http.js';
 import { freeSubject, identify } from './identity.js';
 import { defaultLevel, isLevel, levelFromLegacy, reasoningParam, type ThinkLevel } from '../shared/thinking.js';
-import { FREE_CODE_CHARS, FREE_CODE_STEPS, WEB_TOOLS, isFolderless } from '../shared/agentTools.js';
+import { CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, isFolderless, WEB_TOOLS } from '../shared/agentTools.js';
 import { validOffset, type Environment } from '../shared/environment.js';
 import { agentSystemPrompt, AGENT_TOOL_NAMES, parseNotes, READ_ONLY_TOOLS, toolDefinitions, toolServerDefinitions, toolServerTools, type Platform } from '../shared/agentTools.js';
 import { streamChat, UpstreamError, type ChatMessage, type ToolCall } from './openrouter.js';
@@ -328,12 +328,13 @@ function parseAgent(input: NonNullable<ChatRequest['agent']>, model: NonNullable
   // The free model gets a small, capped Code mode; every other model needs to be one that can really work with tools.
   const light = free && Boolean(model.agentLight);
   if (!light && (!model.agent || free)) throw new HttpError(400, 'agent_unsupported', 'This model can’t be used for Code mode. Choose one of the frontier models.');
-  if (light && (input.role === 'explore' || input.role === 'summarize')) throw new HttpError(400, 'agent_unsupported', 'Helpers and summaries come with the stronger models.');
+  if (light && (input.role === 'explore' || input.role === 'worker' || input.role === 'summarize')) throw new HttpError(400, 'agent_unsupported', 'Helpers and summaries come with the stronger models.');
   const requested = Array.isArray(input.tools) ? input.tools.filter((name): name is string => typeof name === 'string') : [];
-  // A helper (role "explore") only ever gets the reading tools, whatever the app asks for: it cannot be handed more.
-  // The summariser (role "summarize") gets no tools at all.
-  const role = input.role === 'explore' ? 'explore' : input.role === 'summarize' ? 'summarize' : 'main';
-  const wanted = role === 'summarize' ? [] : role === 'explore' ? [...READ_ONLY_TOOLS] : AGENT_TOOL_NAMES.filter(name => requested.includes(name) && !(light && name === 'task'));
+  // A helper that looks (role "explore") only ever gets the reading tools, whatever the app asks for: it cannot be handed more.
+  // One that makes a change (role "worker") gets at most CHANGE_HELPER_TOOLS, of those the app asks for (plan mode asks
+  // for fewer): never task, commits, pushes, the web or tool servers. The summariser (role "summarize") gets no tools.
+  const role = input.role === 'explore' ? 'explore' : input.role === 'worker' ? 'worker' : input.role === 'summarize' ? 'summarize' : 'main';
+  const wanted = role === 'summarize' ? [] : role === 'explore' ? [...READ_ONLY_TOOLS] : role === 'worker' ? CHANGE_HELPER_TOOLS.filter(name => requested.includes(name) || READ_ONLY_TOOLS.includes(name)) : AGENT_TOOL_NAMES.filter(name => requested.includes(name) && !(light && name === 'task'));
   // A chat with no folder yet (the model can ask for one with open_project) has that tool and nothing else.
   const folderless = role === 'main' && isFolderless(wanted);
   const names = folderless ? ['open_project', ...WEB_TOOLS.filter(name => wanted.includes(name))] : wanted;
