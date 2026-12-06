@@ -2,6 +2,12 @@
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Desktop 1.8.7] - 2026-12-06
+
+### Fixed
+- **"No limit" in Code mode means no limit** — after 500 tool calls in one chat, every further call was refused until you started a new chat, whatever the step limit in Settings said. That hidden limit is gone; the step limit is the only one.
+- **Long Code mode replies keep going** — near the most messages Quo's cloud models (600) or Claude Agent (4000) take in one request, the work so far is written up, as when a reply grows long, and the oldest earlier messages are left out. If it still can't fit, Quo stops and asks you to say carry on, instead of showing an error.
+
 ## [Desktop 1.8.6] - 2026-12-06
 
 ### Changed
