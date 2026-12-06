@@ -10,7 +10,8 @@ const path = require('node:path');
  * uses: what it hasn't opened yet (the Claude Agent SDK, the engine, parts of the page) is gone.
  *
  * So Quo, started from such a folder, makes its own copy beside it, as hard links (instant, and no more space: the same
- * files), and restarts from there, where no runtime deletes anything. The copy is used only when it is a real folder of
+ * files), and runs from there, where no runtime deletes anything: the launch starts the copy and waits for it (main.js),
+ * since a sandbox or container may end with its first process. The copy is used only when it is a real folder of
  * this user's, closed to others, so nothing another account put in the shared temporary folder ever runs. It goes when
  * Quo quits, and copies left from other versions go when Quo next starts.
  */

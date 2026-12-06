@@ -215,13 +215,18 @@ function start() {
 }
 
 let links = null;
-// An AppImage run without FUSE restarts from Quo's own copy of its files, which another launch's runtime can't delete
-// (appimage.js). The copy runs this same code and stays.
+// An AppImage run without FUSE runs Quo from its own copy of its files, which another launch's runtime can't delete
+// (appimage.js). This launch starts the copy and waits for it, rather than exiting: where a sandbox or container ends
+// with its first process (bubblewrap's own PID namespace, say), an exited launch would take the copy with it.
 const moved = !isSmoke && process.platform === 'linux' && process.env.APPIMAGE ? stableCopy() : null;
 if (moved) {
-  Object.assign(process.env, movedEnv(process.env, moved.root, moved.copy));
-  app.relaunch({ execPath: moved.execPath, args: process.argv.slice(1) });
-  app.exit(0);
+  const child = require('node:child_process').spawn(moved.execPath, process.argv.slice(1), { env: movedEnv(process.env, moved.root, moved.copy), stdio: 'inherit' });
+  child.on('exit', (code, signal) => app.exit(code ?? (signal ? 1 : 0)));
+  child.on('error', error => {
+    console.error('[appimage]', error.message);
+    app.exit(1);
+  });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal));
 } else if (!isSmoke && !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
