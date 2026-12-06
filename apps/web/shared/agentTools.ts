@@ -136,7 +136,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   },
   {
     name: 'task',
-    description: 'Give one question to a helper that reads the project and reports back, so your own context stays small. Use it for questions that need many reads: where and how something is handled, what uses an interface, how a module works. The helper sees none of this conversation: say exactly what to find and what to report. It can only read. It costs a few steps, so do not use it when one search is enough.',
+    description: 'Give one question to a helper that reads the project and reports back, so your own context stays small. Use it for questions that need many reads: where and how something is handled, what uses an interface, how a module works. The helper sees none of this conversation: say exactly what to find and what to report. It can only read. Separate questions can go to separate helpers in the same step: they run at the same time. It costs a few steps, so do not use it when one search is enough.',
     parameters: {
       type: 'object',
       properties: {

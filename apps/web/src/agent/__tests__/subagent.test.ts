@@ -63,3 +63,26 @@ describe('the task tool’s helper', () => {
     expect((await runSubagent({ description: 'x', prompt: 'Look' }, h.deps)).ok).toBe(false);
   });
 });
+
+describe('helpers asked for together', () => {
+  it('run at the same time, at most HELPERS_AT_ONCE, and the others wait their turn', async () => {
+    const { HELPERS_AT_ONCE } = await import('../subagent');
+    let now = 0;
+    let most = 0;
+    const slow = {
+      signal: new AbortController().signal,
+      askModel: async () => {
+        most = Math.max(most, ++now);
+        await new Promise(resolve => setTimeout(resolve, 20));
+        now--;
+        return reply({ content: 'report' });
+      },
+      runTool: async (): Promise<ToolResult> => ({ ok: true, text: '', display: { kind: 'read' } }),
+    };
+    const started = Date.now();
+    const results = await Promise.all(Array.from({ length: HELPERS_AT_ONCE + 2 }, (_, i) => runSubagent({ description: `q${i}`, prompt: `Question ${i}` }, slow)));
+    expect(results.every(result => result.ok && result.text === 'report')).toBe(true);
+    expect(most).toBe(HELPERS_AT_ONCE);
+    expect(Date.now() - started).toBeLessThan(20 * (HELPERS_AT_ONCE + 2)); // together, not one after another
+  });
+});

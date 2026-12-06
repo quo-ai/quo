@@ -150,6 +150,20 @@ describe('the agent loop', () => {
     expect(MAX_STEPS).toBeGreaterThanOrEqual(20);
   });
 
+  it('runs helpers (task) asked for in the same step at the same time, like the reading tools', async () => {
+    const { deps } = script([reply({ toolCalls: [call('t1', 'task', { description: 'a', prompt: 'Where is X?' }), call('t2', 'task', { description: 'b', prompt: 'Where is Y?' })], finish: 'tool_calls' }), reply({ content: 'Both found.' })]);
+    const log: string[] = [];
+    deps.runTool = async (_name, args) => {
+      log.push(`start ${args.description}`);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      log.push(`end ${args.description}`);
+      return { ok: true, text: 'report', display: { kind: 'task', description: String(args.description), steps: 1, report: 'report' } };
+    };
+    const outcome = await runAgent(user, deps);
+    expect(outcome.text).toBe('Both found.');
+    expect(log.slice(0, 2)).toEqual(['start a', 'start b']);
+  });
+
   it('with no limit, keeps going past every limit there was until the model is done', async () => {
     const long = [...Array.from({ length: 200 }, (_, i) => reply({ toolCalls: [call(`c${i}`, 'list_directory', { path: `part-${i}` })], finish: 'tool_calls' })), reply({ content: 'All done.' })];
     const { deps, asked } = script(long);

@@ -12,8 +12,8 @@ import type { AgentMessage, AgentStep, StepReply, ToolCall, ToolResult } from '.
  */
 
 export const MAX_STEPS = 40;
-/** Tools that only look, so several in one reply can run at once. */
-const PARALLEL_TOOLS = new Set(READ_ONLY_TOOLS);
+/** Tools that only look, so several in one reply can run at once; and the task tool's helpers, which only read too (agent/subagent.ts). */
+const PARALLEL_TOOLS = new Set<string>([...READ_ONLY_TOOLS, 'task']);
 /** Past this many characters of conversation, the oldest tool output is dropped from what's sent. */
 export const CONTEXT_CHARS = 450_000;
 // A model that keeps making the same call, or keeps failing, isn't getting anywhere. Small models especially can loop.
