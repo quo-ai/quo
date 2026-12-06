@@ -45,6 +45,12 @@ export interface AgentDeps {
   summarize?: (transcript: string) => Promise<string>;
   /** How much conversation to send before old tool output is dropped, for a model with a smaller window. */
   contextChars?: number;
+  /**
+   * The model's window in tokens, when it is known (the person's own keys, Claude Agent). The conversation may then fill
+   * it, less WINDOW_RESERVE, counted with the provider's own figures once it has given one (see windowChars); this takes
+   * the place of contextChars.
+   */
+  contextTokens?: number;
   /** How many tokens the conversation is about to take (counted by the provider after a reply, when it says; otherwise estimated). */
   onContext?: (tokens: number, exact: boolean) => void;
   /**
@@ -164,16 +170,32 @@ export function parseArguments(raw: string): Record<string, unknown> | null {
   }
 }
 
-const SUMMARY_AT = 0.7; // of the window
+const SUMMARY_AT = 0.8; // of the window
 const SUMMARY_RETRY_ROUNDS = 4;
+/** Room kept free in a known window: the system prompt, the tool list and the reply. */
+export const WINDOW_RESERVE = 16_000;
+/** Characters to a token until the provider has counted (code and JSON run about 3), and the range a count may set. */
+const CHARS_PER_TOKEN = 3;
+const RATIO_RANGE = [2.5, 4.5] as const;
+
+/** Below this much conversation a count says more about the system prompt and tools than about the conversation. */
+const MEASURE_FROM = 20_000;
+
+/** How many characters of conversation fit in a known window: its tokens, less the reserve, at the conversation's own characters to a token. */
+export function windowChars(contextTokens: number, ratio = CHARS_PER_TOKEN): number {
+  return Math.max(20_000, Math.round((contextTokens - WINDOW_RESERVE) * ratio));
+}
+
+/** Characters to a token, from what was sent and the provider's count of it, kept in a sensible range. */
+export const measuredRatio = (chars: number, tokens: number): number => Math.min(RATIO_RANGE[1], Math.max(RATIO_RANGE[0], chars / tokens));
 
 const sizeOf = (messages: AgentMessage[]) => messages.reduce((sum, m) => sum + m.content.length + (m.role === 'assistant' ? (m.tool_calls ?? []).reduce((total, call) => total + call.function.arguments.length, 0) : 0), 0);
 
-/** The conversation with its middle written up, when it is long enough to need it; null when it isn't, or the report failed. */
-async function condense(messages: AgentMessage[], deps: AgentDeps, steps: AgentStep[], show: () => void): Promise<AgentMessage[] | null> {
+/** The conversation with its middle written up, when it is long enough to need it; null when it isn't (yet); 'failed' when the report failed. */
+async function condense(messages: AgentMessage[], deps: AgentDeps, limit: number, steps: AgentStep[], show: () => void): Promise<AgentMessage[] | 'failed' | null> {
   // Counted from the person's last message: the earlier chat isn't what a report would shorten (fitMessageCount drops it).
   const manyMessages = deps.maxMessages !== undefined && messages.length - lastUserIndex(messages) >= deps.maxMessages * SUMMARY_AT;
-  if (sizeOf(messages) < (deps.contextChars ?? CONTEXT_CHARS) * SUMMARY_AT && !manyMessages) return null;
+  if (sizeOf(messages) < limit * SUMMARY_AT && !manyMessages) return null;
   const split = splitForSummary(messages);
   const user = split ? messages[split.userIndex] : null;
   if (!split || !user || user.role !== 'user') return null;
@@ -193,7 +215,7 @@ async function condense(messages: AgentMessage[], deps: AgentDeps, steps: AgentS
     step.status = 'failed';
     step.title = 'Couldn’t summarise the earlier work; dropping old output instead';
     show();
-    return null;
+    return 'failed';
   }
 }
 
@@ -211,22 +233,30 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
   let nextSummary = 0;
   let repeats = 0;
   let failures = 0;
+  // How much conversation fits: the model's own window when it is known, measured as the provider counts; otherwise a set size.
+  let ratio = CHARS_PER_TOKEN;
+  // The tokens that aren't the conversation (system prompt, tools), from the first count: left out of the ratio.
+  let fixed: number | null = null;
+  const limit = () => (deps.contextTokens ? windowChars(deps.contextTokens, ratio) : deps.contextChars ?? CONTEXT_CHARS);
 
   for (let round = 0; ; round++) {
     if (deps.signal.aborted) return { ...outcome, stopped: true };
     if (round >= maxSteps) return { ...outcome, limited: true, text: `I stopped after ${maxSteps} steps. Tell me to carry on, or raise the limit in Settings → Code mode.` };
 
     let reply: StepReply;
+    let sentChars = 0;
     try {
       if (deps.summarize && round >= nextSummary) {
-        const compacted = await condense(messages, deps, steps, show);
-        if (compacted) messages.splice(0, messages.length, ...compacted);
-        else nextSummary = round + SUMMARY_RETRY_ROUNDS;
+        // Checked every step, as one big read can fill the window; only a report that failed waits a few steps to try again.
+        const compacted = await condense(messages, deps, limit(), steps, show);
+        if (compacted === 'failed') nextSummary = round + SUMMARY_RETRY_ROUNDS;
+        else if (compacted) messages.splice(0, messages.length, ...compacted);
       }
       const fitted = deps.maxMessages ? fitMessageCount(messages, deps.maxMessages) : messages;
       // Only when the work couldn't be written up: stop and say so, rather than send what the route refuses.
       if (deps.maxMessages && fitted.length > deps.maxMessages) return { ...outcome, limited: true, text: 'This reply got too long to send in one piece, so I stopped. Tell me to carry on.' };
-      const sent = trimToolOutput(fitted, deps.contextChars);
+      const sent = trimToolOutput(fitted, limit());
+      sentChars = sizeOf(sent);
       deps.onContext?.(estimateTokens(sent), false);
       reply = await deps.askModel([...sent], (text, reasoning) => show(text, reasoning));
     } catch (error) {
@@ -236,6 +266,10 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
     outcome.charged = Math.round((outcome.charged + reply.charged) * 100) / 100;
     outcome.balance = reply.balance ?? outcome.balance;
     if (reply.usage?.input) deps.onContext?.(reply.usage.input + reply.usage.output, true);
+    if (reply.usage?.input && sentChars) {
+      fixed ??= Math.max(0, reply.usage.input - sentChars / CHARS_PER_TOKEN);
+      if (sentChars >= MEASURE_FROM) ratio = measuredRatio(sentChars, Math.max(1, reply.usage.input - fixed));
+    }
     if (reply.usage) outcome.usage = { input: (outcome.usage?.input ?? 0) + reply.usage.input, output: (outcome.usage?.output ?? 0) + reply.usage.output };
     if (reply.model) outcome.model = reply.model;
     const thought = reply.reasoning?.trim() ?? '';

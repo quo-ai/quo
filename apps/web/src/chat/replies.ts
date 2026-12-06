@@ -60,7 +60,7 @@ export interface ReplyTarget {
   signal?: AbortSignal;
 }
 
-/** How much of a conversation to send a model whose window is `model.contextTokens`: about 70% of it, in characters. */
+/** How much of a conversation to send a model: about 70% of its window, in characters, at most CONTEXT_CHARS (helpers, web chats, and Code mode when the window isn't known). */
 const contextChars = (model: OwnModel): number => Math.min(CONTEXT_CHARS, Math.round((model.contextTokens ?? 128_000) * 3 * 0.7));
 
 /** Code mode: the model works on the project with the desktop app's tools until it has nothing left to do. Returns how many files it changed. */
@@ -130,6 +130,8 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
           },
         }),
     ...(windowChars ? { contextChars: windowChars } : {}),
+    // A model whose window is known (the person's own key, Claude Agent) works until it is nearly full, as the provider counts it.
+    ...(choice.kind === 'own' && choice.model.contextTokens ? { contextTokens: choice.model.contextTokens } : {}),
     // Quo's server and the desktop app's Claude Agent take so many messages a request; the work is written up before then.
     ...(choice.kind === 'cloud' ? { maxMessages: AGENT_MAX_MESSAGES } : choice.kind === 'own' && isClaudeAgent(choice.provider) ? { maxMessages: CLAUDE_AGENT_MAX_MESSAGES } : {}),
     runTool: async (name, args, progress) => {

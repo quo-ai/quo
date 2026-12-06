@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runAgent, type AgentDeps } from '../loop';
+import { CONTEXT_CHARS, measuredRatio, runAgent, WINDOW_RESERVE, windowChars, type AgentDeps } from '../loop';
 import { SUMMARY_MARK, originalGoal, previousReport, splitForSummary, transcriptOf, withSummary } from '../summarize';
 import type { AgentMessage, StepReply } from '../types';
 
@@ -88,6 +88,16 @@ describe('the loop and long sessions', () => {
     expect(result.steps.find(step => step.tool === 'summary')?.detail).toEqual({ kind: 'note', body: 'Goal: login. Done: read f0-f5.' });
   });
 
+  it('checks at every step, so the work is written up as soon as it is needed', async () => {
+    const at: number[] = [];
+    const holder: { asked?: AgentMessage[][] } = {};
+    const { asked, outcome } = run(async () => (at.push(holder.asked!.length), 'Read f0-f5.'), [...reads(14), reply({ content: 'Fixed.' })]);
+    holder.asked = asked;
+    await outcome;
+    // 900 characters a read against 80% of 6000: needed from the seventh request on, and written up there.
+    expect(at[0]).toBe(6);
+  });
+
   it('falls back to dropping old output when the report fails, and does not hammer the model', async () => {
     let tries = 0;
     const { outcome } = run(async () => { tries++; throw new Error('upstream'); }, [...reads(14), reply({ content: 'Fixed.' })]);
@@ -141,5 +151,80 @@ describe('the loop and long sessions', () => {
     const { controller, outcome } = run(async () => { holder.abort?.(); await new Promise(resolve => setTimeout(resolve, 5)); return 'late'; }, [...reads(14), reply({ content: 'ok' })]);
     holder.abort = () => controller.abort();
     expect((await outcome).stopped).toBe(true);
+  });
+});
+
+describe('a model whose window is known', () => {
+  const size = (messages: AgentMessage[]) => messages.reduce((sum, m) => sum + m.content.length + (m.role === 'assistant' ? (m.tool_calls ?? []).reduce((t, c) => t + c.function.arguments.length, 0) : 0), 0);
+  /** `reads` steps that each read `chars` characters, then an answer; the provider counts `perToken` characters to a token. */
+  async function work(contextTokens: number, reads: number, chars: number, perToken?: number) {
+    let summaries = 0;
+    const sent: number[] = [];
+    let asked = 0;
+    const deps: AgentDeps = {
+      signal: new AbortController().signal,
+      contextTokens,
+      summarize: async () => (summaries++, 'Read the files.'),
+      askModel: async messages => {
+        sent.push(size(messages));
+        const done = ++asked > reads;
+        return { content: done ? 'Done.' : '', toolCalls: done ? [] : [{ id: `r${asked}`, name: 'read_file', arguments: `{"path":"f${asked}.ts"}` }], finish: done ? 'stop' : 'tool_calls', charged: 0, balance: null, ...(perToken ? { usage: { input: Math.round(size(messages) / perToken) + 3000, output: 50 } } : {}) };
+      },
+      runTool: async () => ({ ok: true, text: 'y'.repeat(chars), display: { kind: 'read' } }),
+      onUpdate: () => {},
+    };
+    const outcome = await runAgent([{ role: 'user', content: 'Audit the parser' }], deps);
+    return { outcome, summaries, largest: Math.max(...sent), dropped: sent.some((n, i) => i > 0 && n < sent[i - 1]) };
+  }
+
+  it('fills most of a 1M window before the work is written up or old output dropped', async () => {
+    const { outcome, summaries, largest, dropped } = await work(1_000_000, 30, 40_000);
+    expect(outcome.text).toBe('Done.');
+    expect(largest).toBeGreaterThan(CONTEXT_CHARS * 2); // the old fixed size summarised at a fraction of this
+    expect(summaries).toBe(0);
+    expect(dropped).toBe(false);
+  });
+
+  it('still writes the work up as a smaller window fills', async () => {
+    const { outcome, summaries } = await work(100_000, 12, 30_000);
+    expect(outcome.text).toBe('Done.');
+    expect(summaries).toBeGreaterThan(0);
+  });
+
+  it('measures the window with the provider’s own count: prose at 4.5 characters a token goes further than code', async () => {
+    // 100k tokens: about 252k characters at the careful 3 to a token, summarised from about 202k; at 4.5, from about 302k.
+    const careful = await work(100_000, 8, 30_000);
+    const counted = await work(100_000, 8, 30_000, 4.5);
+    expect(careful.summaries).toBeGreaterThan(0);
+    expect(counted.summaries).toBe(0);
+  });
+
+  it('does not take the system prompt and tools for the conversation: one big read early on is not written up', async () => {
+    // A 100k window, 12k tokens of fixed prompt, code at 3.5 to a token: eight small reads, then one of 190k characters.
+    // Taken as conversation, the 12k would put the ratio at its floor and the work would be written up at about 168k.
+    let summaries = 0;
+    let asked = 0;
+    const deps: AgentDeps = {
+      signal: new AbortController().signal,
+      contextTokens: 100_000,
+      summarize: async () => (summaries++, 'x'),
+      askModel: async messages => {
+        const chars = size(messages);
+        const done = ++asked > 10;
+        return { content: done ? 'Done.' : '', toolCalls: done ? [] : [{ id: `r${asked}`, name: 'read_file', arguments: `{"path":"f${asked}.ts"}` }], finish: done ? 'stop' : 'tool_calls', charged: 0, balance: null, usage: { input: Math.round(chars / 3.5) + 12_000, output: 20 } };
+      },
+      runTool: async () => ({ ok: true, text: 'y'.repeat(asked === 9 ? 190_000 : 3_000), display: { kind: 'read' } }),
+      onUpdate: () => {},
+    };
+    expect((await runAgent([{ role: 'user', content: 'Read it' }], deps)).text).toBe('Done.');
+    expect(summaries).toBe(0);
+  });
+
+  it('keeps room for the prompt, the tools and the reply, and never trusts an odd count', () => {
+    expect(windowChars(1_000_000)).toBe((1_000_000 - WINDOW_RESERVE) * 3);
+    expect(windowChars(8_000)).toBe(20_000);
+    expect(measuredRatio(1000, 10)).toBe(4.5);
+    expect(measuredRatio(100, 1000)).toBe(2.5);
+    expect(measuredRatio(350, 100)).toBe(3.5);
   });
 });
