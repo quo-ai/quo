@@ -230,6 +230,8 @@ Also uploaded: `latest.yml`, `latest-mac.yml`, `latest-linux.yml` and `*.blockma
 
 The GitHub repository must be public for the download links and auto-update to work without a token.
 
+**An AppImage run without FUSE** (`--appimage-extract-and-run`, or `APPIMAGE_EXTRACT_AND_RUN=1`) runs from a folder its runtime unpacks to `$TMPDIR/appimage_extracted_<md5>` and deletes when that launch exits. A second launch (the menu again, a `quo://` link) exits at once because Quo runs one copy at a time, and its runtime used to delete the folder the running Quo still needed (the Claude Agent SDK, the engine, parts of the page). So Quo, started from such a folder, restarts from its own copy beside it, made of hard links (`src/appimage.js`): used only when it's this user's own folder closed to others, removed when Quo quits, and copies from other versions removed at the next start. Checked with a real AppImage: two launches without FUSE, the first kept all its files.
+
 The app checks for a new version at start-up unless Help → Check for Updates at Start-up is off, and whenever the person presses **Check for updates** in Settings → About, which also shows the version (`src/updater.js`, one controller for both). The page can only ask for the state, a check or the restart into a downloaded update; main checks, downloads and restarts. A Mac without a Developer ID signature gets the download page instead, and the Flathub build says Flathub keeps it up to date.
 
 You can also run the workflow manually (Actions → Desktop release → Run workflow). By default it only attaches the builds to the run, which is handy for testing. Tick "publish" to upload to a draft release instead.

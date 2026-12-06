@@ -22,6 +22,7 @@ const { windowIcon } = require('./appIcon');
 const { loadTheme, setupTheme, windowBackground } = require('./theme');
 const { setupLinks } = require('./links');
 const { claudeAgentOffered } = require('./claude/release');
+const { movedEnv, removeOtherCopies, runningCopy, stableCopy } = require('./appimage');
 
 const isSmoke = process.argv.includes('--smoke') || process.env.QUO_SMOKE === '1';
 
@@ -214,9 +215,26 @@ function start() {
 }
 
 let links = null;
-if (!isSmoke && !app.requestSingleInstanceLock()) {
+// An AppImage run without FUSE restarts from Quo's own copy of its files, which another launch's runtime can't delete
+// (appimage.js). The copy runs this same code and stays.
+const moved = !isSmoke && process.platform === 'linux' && process.env.APPIMAGE ? stableCopy() : null;
+if (moved) {
+  Object.assign(process.env, movedEnv(process.env, moved.root, moved.copy));
+  app.relaunch({ execPath: moved.execPath, args: process.argv.slice(1) });
+  app.exit(0);
+} else if (!isSmoke && !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // Copies of other versions are no longer in use (this Quo holds the lock); this one's goes when Quo quits.
+  const copy = runningCopy();
+  if (copy) {
+    try {
+      removeOtherCopies();
+    } catch (error) {
+      console.warn('[appimage]', error.message);
+    }
+    app.on('will-quit', () => fs.rmSync(copy, { recursive: true, force: true }));
+  }
   // quo:// links (Hugging Face's "Use this model"): links.js.
   links = setupLinks({ getWindow: () => mainWindow, focus: focusMainWindow });
   app.on('second-instance', (_event, argv) => {
