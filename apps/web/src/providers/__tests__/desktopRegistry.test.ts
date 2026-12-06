@@ -30,3 +30,11 @@ describe('the desktop app’s list of providers', () => {
     }
   });
 });
+
+describe('how many messages a Claude Agent request may carry', () => {
+  it('is what the desktop app takes', async () => {
+    const { CLAUDE_AGENT_MAX_MESSAGES } = await import('../claudeAgent');
+    const { LIMITS } = require('../../../../desktop/src/claude/validate.js') as { LIMITS: { maxMessages: number } };
+    expect(CLAUDE_AGENT_MAX_MESSAGES).toBe(LIMITS.maxMessages);
+  });
+});

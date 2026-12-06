@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeDone, describeRunning } from '../describe';
-import { CONTEXT_CHARS, MAX_STEPS, countChanges, TRIM_RESULTS_STEP, estimateTokens, parseArguments, runAgent, trimToolOutput, type AgentDeps } from '../loop';
+import { CONTEXT_CHARS, MAX_STEPS, countChanges, fitMessageCount, TRIM_RESULTS_STEP, estimateTokens, parseArguments, runAgent, trimToolOutput, type AgentDeps } from '../loop';
 import type { AgentMessage, StepReply, ToolResult } from '../types';
 
 const reply = (patch: Partial<StepReply> = {}): StepReply => ({ content: '', toolCalls: [], finish: 'stop', charged: 0.5, balance: 20, ...patch });
@@ -443,5 +443,27 @@ describe('dropping old output', () => {
     expect(trimmed[2].content).toMatch(/^\[Earlier output left out to save space \(read_file \{"path":"src\/a\.ts"\}\)\. Run it again/);
     expect(trimmed[4].content).toBe(big);
     expect(trimToolOutput(trimmed, 2500)[2].content).toBe(trimmed[2].content);
+  });
+});
+
+describe('keeping a request under a message cap', () => {
+  const chat = (n: number): AgentMessage[] => Array.from({ length: n }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `m${i}` }) as AgentMessage);
+
+  it('leaves a conversation that fits as it is', () => {
+    const messages = chat(10);
+    expect(fitMessageCount(messages, 10)).toBe(messages);
+  });
+
+  it('drops the oldest messages in steps, starting on one of the person’s', () => {
+    const messages = chat(31);
+    const fitted = fitMessageCount(messages, 28);
+    expect(fitted).toEqual(messages.slice(8));
+    expect(fitted[0].role).toBe('user');
+    expect(fitMessageCount(chat(30), 28)[0]).toEqual({ role: 'user', content: 'm8' });
+  });
+
+  it('never drops the person’s last message or the work after it', () => {
+    const turn: AgentMessage[] = [{ role: 'user', content: 'Fix it' }, ...Array.from({ length: 20 }, (_, i): AgentMessage => (i % 2 ? { role: 'tool', tool_call_id: `c${i}`, content: 'ok' } : { role: 'assistant', content: '', tool_calls: [{ id: `c${i + 1}`, type: 'function', function: { name: 'read_file', arguments: '{}' } }] }))];
+    expect(fitMessageCount([...chat(10), ...turn], 15)).toEqual(turn);
   });
 });

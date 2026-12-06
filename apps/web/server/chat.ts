@@ -9,7 +9,7 @@ import { FREE_BUDGET_MESSAGE, freeBudgetReached, freeRemaining, refundFreeMessag
 import { HttpError, readJson } from './http.js';
 import { freeSubject, identify } from './identity.js';
 import { defaultLevel, isLevel, levelFromLegacy, reasoningParam, type ThinkLevel } from '../shared/thinking.js';
-import { CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, isFolderless, WEB_TOOLS } from '../shared/agentTools.js';
+import { AGENT_MAX_MESSAGES, CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, isFolderless, WEB_TOOLS } from '../shared/agentTools.js';
 import { validOffset, type Environment } from '../shared/environment.js';
 import { agentSystemPrompt, AGENT_TOOL_NAMES, parseNotes, READ_ONLY_TOOLS, toolDefinitions, toolServerDefinitions, toolServerTools, type Platform } from '../shared/agentTools.js';
 import { streamChat, UpstreamError, type ChatMessage, type ToolCall } from './openrouter.js';
@@ -56,7 +56,6 @@ interface ChatRequest {
   agent?: { tools?: unknown; project?: unknown; platform?: unknown; instructions?: unknown; role?: unknown; environment?: unknown; toolServers?: unknown };
 }
 
-const MAX_AGENT_MESSAGES = 600;
 const MAX_AGENT_CHARS = 1_200_000;
 const MAX_TOOL_RESULT_CHARS = 80_000;
 const MAX_TOOL_ARGS_CHARS = 60_000;
@@ -354,7 +353,7 @@ function parseAgent(input: NonNullable<ChatRequest['agent']>, model: NonNullable
  * and the server's system prompt is never taken from the app.
  */
 function validateAgentMessages(input: unknown): ChatMessage[] {
-  if (!Array.isArray(input) || input.length === 0 || input.length > MAX_AGENT_MESSAGES) throw new HttpError(400, 'bad_messages', 'Send a conversation of up to 600 messages.');
+  if (!Array.isArray(input) || input.length === 0 || input.length > AGENT_MAX_MESSAGES) throw new HttpError(400, 'bad_messages', `Send a conversation of up to ${AGENT_MAX_MESSAGES} messages.`);
   let chars = 0;
   const called = new Set<string>();
   const messages = input.map((raw): ChatMessage => {

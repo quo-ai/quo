@@ -59,18 +59,19 @@ describe('writing up the middle of a long session', () => {
 describe('the loop and long sessions', () => {
   const reply = (patch: Partial<StepReply> = {}): StepReply => ({ content: '', toolCalls: [], finish: 'stop', charged: 0, balance: null, ...patch });
   const reads = (n: number) => Array.from({ length: n }, (_, i) => reply({ toolCalls: [{ id: `r${i}`, name: 'read_file', arguments: `{"path":"f${i}.ts"}` }], finish: 'tool_calls' }));
-  function run(summarize: AgentDeps['summarize'], replies: StepReply[], contextChars = 6000) {
+  function run(summarize: AgentDeps['summarize'], replies: StepReply[], contextChars = 6000, extra: { maxMessages?: number; earlier?: AgentMessage[]; result?: string } = {}) {
     const controller = new AbortController();
     const asked: AgentMessage[][] = [];
     const deps: AgentDeps = {
       signal: controller.signal,
       contextChars,
       summarize,
+      ...(extra.maxMessages ? { maxMessages: extra.maxMessages } : {}),
       askModel: async messages => (asked.push(messages), replies[asked.length - 1] ?? reply({ content: 'Done.' })),
-      runTool: async () => ({ ok: true, text: 'y'.repeat(900), display: { kind: 'read' } }),
+      runTool: async () => ({ ok: true, text: extra.result ?? 'y'.repeat(900), display: { kind: 'read' } }),
       onUpdate: () => {},
     };
-    return { asked, controller, outcome: runAgent([{ role: 'user', content: 'Fix the login bug' }], deps) };
+    return { asked, controller, outcome: runAgent([...(extra.earlier ?? []), { role: 'user', content: 'Fix the login bug' }], deps) };
   }
 
   it('writes the middle up once the conversation nears the window, then goes on from the report', async () => {
@@ -94,6 +95,36 @@ describe('the loop and long sessions', () => {
     expect(result.text).toBe('Fixed.');
     expect(tries).toBeLessThanOrEqual(4);
     expect(result.steps.some(step => step.tool === 'summary' && step.status === 'failed')).toBe(true);
+  });
+
+  it('writes the work up before a reply has more messages than the route takes, however short they are', async () => {
+    const seen: string[] = [];
+    const { asked, outcome } = run(async transcript => (seen.push(transcript), 'Read f0-f9.'), [...reads(35), reply({ content: 'Fixed.' })], 1_000_000, { maxMessages: 30, result: 'ok' });
+    const result = await outcome;
+    expect(result.text).toBe('Fixed.');
+    expect(seen.length).toBeGreaterThan(0);
+    expect(Math.max(...asked.map(messages => messages.length))).toBeLessThanOrEqual(30);
+  });
+
+  it('drops the oldest of the earlier chat to fit, without writing up a reply that is still short', async () => {
+    let called = false;
+    const earlier: AgentMessage[] = Array.from({ length: 40 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `turn ${i}` }) as AgentMessage);
+    const { asked, outcome } = run(async () => { called = true; return 'x'; }, [...reads(3), reply({ content: 'Fixed.' })], 1_000_000, { maxMessages: 30, earlier, result: 'ok' });
+    expect((await outcome).text).toBe('Fixed.');
+    expect(called).toBe(false);
+    for (const messages of asked) {
+      expect(messages.length).toBeLessThanOrEqual(30);
+      expect(messages[0].role).toBe('user');
+      expect(messages.some(m => m.content === 'Fix the login bug')).toBe(true);
+    }
+  });
+
+  it('stops and says so when a reply can’t be written up and no longer fits', async () => {
+    const { asked, outcome } = run(async () => { throw new Error('upstream'); }, [...reads(35), reply({ content: 'Fixed.' })], 1_000_000, { maxMessages: 30, result: 'ok' });
+    const result = await outcome;
+    expect(result.limited).toBe(true);
+    expect(result.text).toMatch(/too long to send/);
+    expect(Math.max(...asked.map(messages => messages.length))).toBeLessThanOrEqual(30);
   });
 
   it('does nothing for a short session, or without a summariser', async () => {

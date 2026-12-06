@@ -161,10 +161,9 @@ describe('a session', () => {
     assert.equal(unavailable.ok, false);
   });
 
-  it('has a limit on tool calls', async () => {
+  it('keeps working however many tools a long session has used (the step limit in Settings is the only limit)', async () => {
     const s = session(temp(), []);
-    s.calls = 500;
-    assert.equal((await s.callTool('list_directory', {})).display.code, 'limit');
+    for (let i = 0; i < 600; i++) assert.equal((await s.callTool('list_directory', {})).ok, true);
   });
 });
 

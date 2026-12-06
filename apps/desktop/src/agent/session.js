@@ -37,7 +37,6 @@ const PLAN_TOOLS = ['list_directory', 'read_file', 'find_files', 'search_text', 
 const PLAN_STATUSES = ['pending', 'in_progress', 'completed'];
 const MAX_PLAN_ITEMS = 12;
 const CHANGING_TOOLS = new Set(['edit_file', 'write_file', 'run_command', 'git_commit', 'git_push', 'open_in_browser']);
-const MAX_CALLS = 500;
 const PLAN_MODE = 'Plan mode is on, so nothing can be changed or run. Describe the plan instead, and the user can switch it off to carry it out.';
 const COMMAND_CHARS = 4000;
 // What a small context window can afford for one tool result (about 4,000 tokens at most).
@@ -72,7 +71,6 @@ class AgentSession {
     this.opened = new Map(); // `owner/name` -> { rootReal, reads }
     this.allowEdits = false;
     this.allowedCommands = new Set();
-    this.calls = 0;
     this.mode = 'work'; // or 'plan': read-only
     this.autonomy = 'ask'; // how much runs without asking (autonomy.js); only the person changes it (ipc.js)
     this.log = new ChangeLog();
@@ -143,7 +141,6 @@ class AgentSession {
   }
 
   async callTool(name, args = {}, { signal } = {}) {
-    if (++this.calls > MAX_CALLS) return fail('limit', 'This session has used its limit of tool calls. Start a new one.');
     if (typeof args !== 'object' || args === null || Array.isArray(args)) return fail('bad_args', 'The arguments must be an object.');
     try {
       // A tool server's tool: Quo can't know what it changes, so plan mode refuses it and every level but "all" asks first.

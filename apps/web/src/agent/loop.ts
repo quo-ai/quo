@@ -47,6 +47,11 @@ export interface AgentDeps {
   contextChars?: number;
   /** How many tokens the conversation is about to take (counted by the provider after a reply, when it says; otherwise estimated). */
   onContext?: (tokens: number, exact: boolean) => void;
+  /**
+   * The most messages one request may carry, where the route has a cap (Quo's server, Claude Agent). Near it, the work is
+   * written up as when the conversation grows long; the oldest of the earlier chat is dropped (see fitMessageCount).
+   */
+  maxMessages?: number;
 }
 
 export interface AgentOutcome {
@@ -120,6 +125,29 @@ export function countChanges(steps: AgentStep[]): number {
   return steps.reduce((count, step) => count + ((step.tool === 'edit_file' || step.tool === 'write_file') && step.status === 'done' ? 1 : step.changes ?? 0), 0);
 }
 
+/** Where the person's last message is: the work of this reply comes after it. */
+function lastUserIndex(messages: AgentMessage[]): number {
+  let at = messages.length - 1;
+  while (at > 0 && messages[at].role !== 'user') at--;
+  return Math.max(0, at);
+}
+
+/** The earlier chat is dropped this many messages at a time, as in a chat (TRIM_STEP in chat/context.ts), so the start stays cached. */
+const DROP_STEP = 8;
+
+/**
+ * The conversation with the oldest of the earlier chat left out, so it carries at most `max` messages. The person's last
+ * message and the work since then always stay (the work is written up instead: condense); a new start is always one of
+ * the person's messages.
+ */
+export function fitMessageCount(messages: AgentMessage[], max: number): AgentMessage[] {
+  if (messages.length <= max) return messages;
+  const last = lastUserIndex(messages);
+  let cut = Math.min(last, Math.ceil((messages.length - max) / DROP_STEP) * DROP_STEP);
+  while (cut < last && messages[cut].role !== 'user') cut++;
+  return messages.slice(cut);
+}
+
 /** About how many tokens a conversation takes (3.5 characters to a token, the same rough count as the rest of the app). */
 export function estimateTokens(messages: AgentMessage[]): number {
   const chars = messages.reduce((sum, m) => sum + m.content.length + (m.role === 'assistant' ? (m.tool_calls ?? []).reduce((total, call) => total + call.function.arguments.length + call.function.name.length, 0) : 0), 0);
@@ -143,7 +171,9 @@ const sizeOf = (messages: AgentMessage[]) => messages.reduce((sum, m) => sum + m
 
 /** The conversation with its middle written up, when it is long enough to need it; null when it isn't, or the report failed. */
 async function condense(messages: AgentMessage[], deps: AgentDeps, steps: AgentStep[], show: () => void): Promise<AgentMessage[] | null> {
-  if (sizeOf(messages) < (deps.contextChars ?? CONTEXT_CHARS) * SUMMARY_AT) return null;
+  // Counted from the person's last message: the earlier chat isn't what a report would shorten (fitMessageCount drops it).
+  const manyMessages = deps.maxMessages !== undefined && messages.length - lastUserIndex(messages) >= deps.maxMessages * SUMMARY_AT;
+  if (sizeOf(messages) < (deps.contextChars ?? CONTEXT_CHARS) * SUMMARY_AT && !manyMessages) return null;
   const split = splitForSummary(messages);
   const user = split ? messages[split.userIndex] : null;
   if (!split || !user || user.role !== 'user') return null;
@@ -193,7 +223,10 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
         if (compacted) messages.splice(0, messages.length, ...compacted);
         else nextSummary = round + SUMMARY_RETRY_ROUNDS;
       }
-      const sent = trimToolOutput(messages, deps.contextChars);
+      const fitted = deps.maxMessages ? fitMessageCount(messages, deps.maxMessages) : messages;
+      // Only when the work couldn't be written up: stop and say so, rather than send what the route refuses.
+      if (deps.maxMessages && fitted.length > deps.maxMessages) return { ...outcome, limited: true, text: 'This reply got too long to send in one piece, so I stopped. Tell me to carry on.' };
+      const sent = trimToolOutput(fitted, deps.contextChars);
       deps.onContext?.(estimateTokens(sent), false);
       reply = await deps.askModel([...sent], (text, reasoning) => show(text, reasoning));
     } catch (error) {

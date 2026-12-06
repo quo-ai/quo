@@ -1,4 +1,4 @@
-import { CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
+import { AGENT_MAX_MESSAGES, CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
 import { runAgent, countChanges, CONTEXT_CHARS } from '../agent/loop';
 import { agentContextChars, askLocalAgentModel, prepareLocalAgent } from '../agent/local';
 import { askOwnAgentModel } from '../agent/own';
@@ -17,6 +17,7 @@ import { generateCloud, type CloudResult } from '../cloud/cloudEngine';
 import { localEngine } from '../engine/localEngine';
 import { listMemories, memoryPrompt } from '../memory/store';
 import { generateOwn } from '../providers/generate';
+import { CLAUDE_AGENT_MAX_MESSAGES, isClaudeAgent } from '../providers/claudeAgent';
 import type { OwnModel } from '../providers/ownModels';
 import { CLOUD_CONTEXT, type ModelChoice } from '../models';
 import { allowUserUrls, runWebTool } from '../web/run';
@@ -129,6 +130,8 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
           },
         }),
     ...(windowChars ? { contextChars: windowChars } : {}),
+    // Quo's server and the desktop app's Claude Agent take so many messages a request; the work is written up before then.
+    ...(choice.kind === 'cloud' ? { maxMessages: AGENT_MAX_MESSAGES } : choice.kind === 'own' && isClaudeAgent(choice.provider) ? { maxMessages: CLAUDE_AGENT_MAX_MESSAGES } : {}),
     runTool: async (name, args, progress) => {
       if (name === FOLDER_TOOL) {
         if (!folder) return { ok: false, text: 'A folder can’t be opened here.', display: { kind: 'error' } };

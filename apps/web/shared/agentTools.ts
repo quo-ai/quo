@@ -301,6 +301,9 @@ export const MAX_NOTES_CHARS = 8500;
 export const FREE_CODE_STEPS = 20;
 export const FREE_CODE_CHARS = 100_000;
 
+/** The most messages one Code mode request to Quo's server may carry; the app writes up or drops old ones before then (agent/loop.ts). */
+export const AGENT_MAX_MESSAGES = 600;
+
 /** Checks notes sent by the app. Anything that isn't exactly the right shape is dropped, never half-used. */
 export function parseNotes(input: unknown): ProjectNotes | null {
   if (!input || typeof input !== 'object') return null;

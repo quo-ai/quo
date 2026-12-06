@@ -19,6 +19,9 @@ export const CLAUDE_AGENT: ProviderInfo = { id: 'claude-agent', name: 'Claude Ag
 
 export const isClaudeAgent = (provider: Pick<ProviderInfo, 'id'>): boolean => provider.id === CLAUDE_AGENT.id;
 
+/** The most messages the desktop app takes in one Claude Agent request (`maxMessages` in apps/desktop/src/claude/validate.js). */
+export const CLAUDE_AGENT_MAX_MESSAGES = 4000;
+
 
 /** Whether Claude Code is on this computer; `check` also starts it to see the sign-in and the models (no message is sent). */
 export async function claudeStatus(check: boolean, bridge: DesktopClaude | null = claudeBridge()): Promise<ClaudeStatus> {
