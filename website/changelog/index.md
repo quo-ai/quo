@@ -4,6 +4,15 @@ Last updated 6 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blo
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Quo Desktop 1.8.3
+
+2026-12-06
+
+### Added
+
+- **Helpers that make a change in Code mode** — for a big job, the model can hand one self-contained part to a helper that edits files and runs commands, then reports what it changed. You approve each of its edits and commands as you do the model's, at the same level. Helpers can't commit, push, search the web or start helpers of their own; they work one at a time, and Undo takes back their changes with the rest of the reply.
+- **See what a helper did** — a helper's step in the chat shows what it's doing while it works, and opens to every step it took and its report.
+
 ## Quo Desktop 1.8.2
 
 2026-12-06
