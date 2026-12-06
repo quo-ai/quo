@@ -2,6 +2,17 @@
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Desktop 1.8.2] - 2026-12-06
+
+### Added
+- **Several chats at once** — start a new chat, or open another, while one is still answering: it carries on in the background, marked in the sidebar. Stop stops the chat you're in. Your offline model answers one chat at a time, and says so if another is waiting.
+- **Helpers working together in Code mode** — when the model asks several helpers to look into the project, they now work at the same time (up to four), so broad questions are answered sooner. Helpers can still only read.
+
+### Improved
+- **The model at the top left** — the model you're using is always in view at the top left of the chat, and its menu opens from there. In Code mode the message box has room for its own controls.
+- **Settings** — each settings screen is titled like the row that opened it, "When a cloud model can't be used" is under Cloud models, Claude Agent's screen lists its models, the chat's length meter is called "Chat length", and notes are shorter.
+- **Layout** — a long message no longer covers the newest reply, the Latest button or notices; Send always stays inside the message box in Code mode; notices about your graphics card show only while an offline model is chosen; fixes for phones, High contrast and Black.
+
 ## [Desktop 1.8.1] - 2026-12-05
 
 ### Added
