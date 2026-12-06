@@ -11,6 +11,8 @@
   .welcome-card { padding: 30px 22px 26px; }
   .engine-note { display: none; }
   .popover { width: min(340px, calc(100vw - 24px)); }
+  /* The model menu opens from the top left, under the sidebar buttons: kept on screen. */
+  .toolbar-model .popover.wide { position: fixed; top: 60px; left: 12px; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 180px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

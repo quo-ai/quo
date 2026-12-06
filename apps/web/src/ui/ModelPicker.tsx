@@ -35,8 +35,8 @@ interface ModelPickerProps {
 }
 
 /**
- * The current model, in the message box's row of controls (the exact model, where its name doesn't say it); opens a
- * menu upwards to switch, download or buy credits.
+ * The current model, at the top left of the chat (the exact model, where its name doesn't say it); opens a menu to
+ * switch, download or buy credits.
  * Every cloud model is listed, the most capable ones included. The ones this
  * person can't use yet are locked, and choosing one opens the paywall (App.choose).
  */
@@ -117,7 +117,7 @@ export function ModelPicker({ choice, catalog, account, downloads, onChoose, onM
       </button>
 
       {open && (
-        <div className="popover glass thick wide up" role="menu">
+        <div className="popover glass thick wide" role="menu">
           <div className="popover-scroll">
             <div className="popover-section"><HardDrive size={13} /> On this device <span className="section-note">Private, works offline</span></div>
             {installed.filter(model => deviceShown.has(model.id)).map(model => {

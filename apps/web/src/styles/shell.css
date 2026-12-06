@@ -42,6 +42,13 @@
 .toolbar > * { pointer-events: auto; }
 .toolbar .spacer { flex: 1; pointer-events: none; }
 .toolbar-cluster { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: var(--r-pill); }
+/* The model at the top left: the chip sits on the cluster's surface (it floats over the messages), with room for a long name. */
+.toolbar-model { min-width: 0; }
+.toolbar-model .chip { background: transparent; height: 30px; }
+.toolbar-model .chip:hover, .toolbar-model .chip[aria-expanded="true"] { background: var(--sheet-2); }
+.toolbar-model .chip-name { max-width: 28ch; }
+/* Its menu opens over the notices below the toolbar (the device banner sits a level above it). */
+.toolbar:has(.toolbar-model .popover) { z-index: 7; }
 .picker-anchor { position: relative; }
 
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--add); box-shadow: 0 0 0 3px color-mix(in oklab, var(--add) 18%, transparent); }

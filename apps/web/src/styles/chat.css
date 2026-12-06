@@ -133,7 +133,7 @@
 .msg-where + .msg-meta, .msg-meta + .msg-meta { padding-left: 8px; margin-left: 2px; border-left: var(--bw) solid var(--rule); }
 /* In the message box: where the chosen model runs. */
 .where { display: inline-flex; align-items: center; gap: 5px; color: var(--indigo); font-weight: var(--w-strong); }
-.where[data-where="cloud"] { color: var(--sky); }
+.where[data-where="cloud"], .where[data-where="own"] { color: var(--sky); }
 .engine-fact { margin-left: 8px; padding-left: 8px; border-left: var(--bw) solid var(--rule); }
 /* In the chat list: a chat that used a cloud model. */
 .chat-open { display: flex; align-items: center; gap: 6px; }

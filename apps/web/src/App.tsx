@@ -413,6 +413,23 @@ export function App() {
                 </button>
               </div>
             )}
+            {/* The model, where chat apps keep it: always in view, and out of the message box's row, which Code mode fills. */}
+            {!showWelcome && (
+              <div className="toolbar-cluster glass toolbar-model">
+                <ModelPicker
+                  choice={choice}
+                  catalog={catalog}
+                  account={account}
+                  downloads={downloads}
+                  onChoose={choose}
+                  onManage={() => openModels()}
+                  onOpenKeys={() => openModels('keys')}
+                  own={ownModels}
+                  providers={providers.accounts}
+                  onOpenAccount={() => setAccountOpen(true)}
+                />
+              </div>
+            )}
             <span className="spacer" />
             {hasProject && (
               <button type="button" className="icon-btn round press toolbar-files" onClick={() => codePanel.toggle()} aria-label="Project files" aria-pressed={panel.open} title={`Project files (${MOD_KEY}+Shift+E)`}>
@@ -436,20 +453,6 @@ export function App() {
             : (
               <Chat
                 ref={chatRef}
-                modelPicker={
-                  <ModelPicker
-                    choice={choice}
-                    catalog={catalog}
-                    account={account}
-                    downloads={downloads}
-                    onChoose={choose}
-                    onManage={() => openModels()}
-                    onOpenKeys={() => openModels('keys')}
-                    own={ownModels}
-                    providers={providers.accounts}
-                    onOpenAccount={() => setAccountOpen(true)}
-                  />
-                }
                 choice={choice}
                 account={account}
                 offlineReady={installed.length > 0}

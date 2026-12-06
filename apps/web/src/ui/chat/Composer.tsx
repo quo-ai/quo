@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AlertTriangle, ArrowUp, Loader2, Mic, Paperclip, Square } from 'lucide-react';
 import { ACCEPT_DOCUMENTS, ACCEPT_IMAGES } from '../../attachments';
 import type { Attachment } from '../../chat/types';
@@ -28,7 +28,6 @@ export interface ComposerHandle {
 
 interface ComposerProps {
   /** The model menu, first in the row of controls. */
-  modelPicker?: ReactNode;
   choice: ModelChoice | null;
   status: ChatStatus;
   conversationId: string | undefined;
@@ -50,7 +49,7 @@ interface ComposerProps {
 
 /** The message box and the row of controls under it. */
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { modelPicker, choice, status, conversationId, codeMode, context, commands, lastUserText, thinking, thinkingLevels, onThinking, freeLeft, onSend, onStop },
+  { choice, status, conversationId, codeMode, context, commands, lastUserText, thinking, thinkingLevels, onThinking, freeLeft, onSend, onStop },
   ref,
 ) {
   const [input, setInput] = useState('');
@@ -214,7 +213,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               {voice.state === 'transcribing' ? <Loader2 size={18} className="spin" /> : voice.state === 'recording' ? <Square size={13} fill="currentColor" /> : <Mic size={18} />}
             </button>
           )}
-          {modelPicker}
           {(codeAvailable || codeMode.unavailableReason) && (
             <CodeChip
               unavailable={codeAvailable ? null : codeMode.unavailableReason}
@@ -236,7 +234,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               : voice.state === 'transcribing' ? (voice.download !== null ? `Getting the speech model… ${Math.round(voice.download * 100)}%` : 'Turning speech into text…')
               : status === 'loading' ? 'Loading model…'
               : cloud ? <><span className="where" data-where="cloud">In the cloud</span>{freeLeft !== null && <span className="engine-fact">{freeLeft} free today</span>}</>
-                : choice?.kind === 'own' ? ''
+                : choice?.kind === 'own' ? <span className="where" data-where="own" title={`Sent to ${destination}`}>{isClaudeAgent(choice.provider) ? 'With your Claude plan' : `With your ${choice.provider.name} key`}</span>
                 : choice ? <span className="where" data-where="device" title={info?.gpuMissing ? 'Your computer has a graphics card, but this model is running on the processor, which is much slower. A graphics driver may be missing.' : info?.device ?? undefined}>{info?.gpu ? 'On your graphics card' : info?.gpuMissing ? 'On your processor' : 'On this device'}</span> : ''}
           </span>
           <span className="spacer" />

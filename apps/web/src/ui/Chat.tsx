@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import { titleFrom } from '../chat/store';
 import { newId, type Attachment, type Conversation, type GeneratedImage, type Message } from '../chat/types';
@@ -48,7 +48,6 @@ export interface ChatHandle {
 
 interface ChatProps {
   /** The model menu, shown in the message box's row of controls. */
-  modelPicker?: ReactNode;
   choice: ModelChoice | null;
   account: Account | null;
   /** True when an offline model is installed and could take over. */
@@ -64,7 +63,7 @@ interface ChatProps {
 
 /** The chat screen: the conversation, the message box, and the turn that connects them to a model. */
 export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
-  { modelPicker, choice, account, offlineReady, conversation, onChange, onAction, onFailure },
+  { choice, account, offlineReady, conversation, onChange, onAction, onFailure },
   ref,
 ) {
   const [thinking, setThinking] = useState<ThinkChoice>('auto');
@@ -466,7 +465,6 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       )}
       <Composer
         ref={composer}
-        modelPicker={modelPicker}
         choice={choice}
         status={status}
         conversationId={conversation?.id}
