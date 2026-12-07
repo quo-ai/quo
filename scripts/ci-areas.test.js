@@ -28,6 +28,6 @@ test('a base it can’t compare with means every job', () => {
 
 test('the desktop job runs on macOS only when the desktop app changed', () => {
   assert.equal(desktopSystems(areas(['apps/web/src/App.tsx'])), '["ubuntu-latest","windows-latest"]');
-  assert.equal(desktopSystems(areas(['apps/desktop/src/main.js'])), '["ubuntu-latest","windows-latest","macos-latest"]');
-  assert.equal(desktopSystems(areas(['.github/workflows/ci.yml'])), '["ubuntu-latest","windows-latest","macos-latest"]');
+  assert.equal(desktopSystems(areas(['apps/desktop/src/main.js'])), '["ubuntu-latest","windows-latest","macos-26-intel"]');
+  assert.equal(desktopSystems(areas(['.github/workflows/ci.yml'])), '["ubuntu-latest","windows-latest","macos-26-intel"]');
 });

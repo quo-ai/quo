@@ -26,7 +26,8 @@ function areas(files) {
 }
 
 /** The systems the desktop job runs on. */
-const desktopSystems = result => JSON.stringify(['ubuntu-latest', 'windows-latest', ...(result.mac ? ['macos-latest'] : [])]);
+// Intel: GitHub's Apple-chip Mac runners have been short (jobs cancelled before they started, "not acquired by Runner").
+const desktopSystems = result => JSON.stringify(['ubuntu-latest', 'windows-latest', ...(result.mac ? ['macos-26-intel'] : [])]);
 
 function changedFiles(base, head) {
   if (!base || /^0+$/.test(base)) return null;
