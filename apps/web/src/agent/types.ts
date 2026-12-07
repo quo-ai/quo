@@ -34,7 +34,7 @@ export interface ToolCall {
 
 /** The conversation as the server takes it for Code mode. */
 export type AgentMessage =
-  | { role: 'user'; content: string }
+  | { role: 'user'; content: string; /** Written by the person while the reply ran (agent/loop.ts: steer): not the request itself. Never sent. */ added?: true }
   | { role: 'assistant'; content: string; tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[] }
   | { role: 'tool'; tool_call_id: string; content: string };
 

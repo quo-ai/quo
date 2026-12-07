@@ -45,5 +45,7 @@ export function useAttachments({ enabled, vision, resetKey }: { enabled: boolean
     dropTarget,
     remove: (id: string) => setAttachments(list => list.filter(item => item.id !== id)),
     clear: () => setAttachments([]),
+    /** Files given back (a queued message returned to the box): beside any there already, within the limit. */
+    restore: (items: Attachment[]) => setAttachments(list => [...list, ...items.filter(item => !list.some(own => own.id === item.id))].slice(0, MAX_ATTACHMENTS)),
   };
 }

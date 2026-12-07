@@ -133,17 +133,23 @@ export function foldSummary(steps: AgentStep[]): string {
 const FOLD_AFTER = 6;
 const KEEP = 3;
 
-/** Steps from one thing the model said to the next. */
+/** Steps from one thing the model (or the person, while it worked) said to the next. */
 export interface Stretch {
   /** The step the model wrote something before (its words lead the stretch); none for steps before it said anything. */
   said?: AgentStep;
+  /** Words the person added while the reply ran (agent/loop.ts: steer), where they came in. */
+  you?: AgentStep;
   steps: AgentStep[];
 }
 
-/** The steps in stretches, a new one wherever the model said something, so its words stay in view and only steps fold. */
+/** The steps in stretches, a new one wherever the model or the person said something, so words stay in view and only steps fold. */
 export function stretches(steps: AgentStep[]): Stretch[] {
   const out: Stretch[] = [];
   for (const step of steps) {
+    if (step.tool === 'user') {
+      out.push({ you: step, steps: [] });
+      continue;
+    }
     if (step.text || !out.length) out.push(step.text ? { said: step, steps: [] } : { steps: [] });
     out[out.length - 1].steps.push(step);
   }
@@ -166,9 +172,10 @@ export function AgentSteps({ steps, live = false }: { steps: AgentStep[]; live?:
   const latestPlan = [...steps].reverse().find(step => step.tool === 'update_plan')?.id;
   return (
     <ul className={`steps${live ? ' live' : ''}`} aria-label="What Quo Code did">
-      {stretches(steps).flatMap(({ said, steps: stretch }) => {
+      {stretches(steps).flatMap(({ said, you, steps: stretch }) => {
         const folded = stretch.length > FOLD_AFTER ? stretch.slice(0, stretch.length - KEEP) : [];
         return [
+          ...(you ? [<li key={you.id} className="step-you"><span className="step-you-who">You, while it worked</span><p>{you.text}</p></li>] : []),
           ...(said?.reasoning ? [<Thought key={`${said.id}-thought`} text={said.reasoning} />] : []),
           ...(said?.text ? [<li key={`${said.id}-said`} className="step-said"><Markdown text={said.text} /></li>] : []),
           ...(folded.length

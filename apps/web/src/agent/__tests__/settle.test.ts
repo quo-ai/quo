@@ -77,3 +77,13 @@ describe('what the model is told about a stopped reply', () => {
     expect(long).toMatch(/Read f44\.ts\]$/);
   });
 });
+
+describe('what later turns are told about words added during a reply', () => {
+  it('says what the person added, the same every time', async () => {
+    const { modelText } = await import('../../images/tags');
+    const steps: AgentStep[] = [{ ...step('r', 'done'), tool: 'read_file', title: 'Read a.ts' }, { ...step('y', 'done'), tool: 'user', title: 'You', text: 'use pnpm' }];
+    expect(modelText({ role: 'assistant', content: 'Done.', steps })).toBe('Done.\n[While this reply was being written, the user added: use pnpm]');
+    // A stopped reply lists its steps without the person's words as a step.
+    expect(modelText({ role: 'assistant', content: '', steps, stopped: true })).toBe('[While this reply was being written, the user added: use pnpm]\n[This reply was stopped before it finished. The steps it took:\n- Read a.ts]');
+  });
+});

@@ -42,7 +42,14 @@ export function withoutImageAsks(text: string): string {
 /** What a model is told a message said: its words, and for a reply the images it made (by their prompts). */
 export function modelText(message: Pick<Message, 'role' | 'content' | 'images'> & Partial<Pick<Message, 'steps' | 'stopped'>>): string {
   const made = message.role === 'assistant' ? (message.images ?? []).filter(image => image.status === 'done') : [];
-  return [message.content, ...made.map(image => `[Image made: ${image.prompt}]`), stoppedNote(message)].filter(Boolean).join('\n');
+  return [message.content, ...made.map(image => `[Image made: ${image.prompt}]`), addedNote(message), stoppedNote(message)].filter(Boolean).join('\n');
+}
+
+/** Words the person added while this reply ran (agent/loop.ts: steer), so later turns still know they were said. */
+function addedNote(message: Partial<Pick<Message, 'role' | 'steps'>>): string {
+  if (message.role !== 'assistant') return '';
+  const added = (message.steps ?? []).filter(step => step.tool === 'user' && step.text);
+  return added.map(step => `[While this reply was being written, the user added: ${step.text}]`).join('\n');
 }
 
 const NOTED_STEPS = 30;
@@ -55,7 +62,7 @@ const OUTCOME: Partial<Record<string, string>> = { stopped: ' (stopped before it
  */
 function stoppedNote(message: Partial<Pick<Message, 'role' | 'steps' | 'stopped'>>): string {
   if (message.role !== 'assistant' || !message.stopped) return '';
-  const steps = (message.steps ?? []).filter(step => step.tool !== 'summary');
+  const steps = (message.steps ?? []).filter(step => step.tool !== 'summary' && step.tool !== 'user');
   if (!steps.length) return '[This reply was stopped before it finished.]';
   const lines = steps.slice(-NOTED_STEPS).map(step => `- ${step.title.replace(/…$/, '')}${OUTCOME[step.status] ?? ''}`);
   const which = steps.length > NOTED_STEPS ? ` (the last ${NOTED_STEPS} of ${steps.length})` : '';

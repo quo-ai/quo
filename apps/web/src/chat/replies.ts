@@ -59,6 +59,8 @@ export interface ReplyTarget {
   thinking?: ThinkChoice;
   /** This chat's Stop (chat/runs.ts): replies in other chats run on. */
   signal?: AbortSignal;
+  /** Words the person queued while the reply runs (chat/queue.ts): Code mode gives them to the model at its next step. */
+  steer?: () => string | null;
 }
 
 /** At most one save this often while a reply works (chat/store.ts writes whole chats, so never per word). */
@@ -82,7 +84,7 @@ export function progress(update: ReplyTarget["update"], now: () => number = Date
 const contextChars = (model: OwnModel): number => Math.min(CONTEXT_CHARS, Math.round((model.contextTokens ?? 128_000) * 3 * 0.7));
 
 /** Code mode: the model works on the project with the desktop app's tools until it has nothing left to do. Returns how many files it changed. */
-export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoice, code: CodeSession | null, signal: AbortSignal, { prior, update, setStatus, onContext, chatId, thinking }: ReplyTarget, folder?: (FolderOpener & { web?: boolean; webSessionId?: string })): Promise<number> {
+export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoice, code: CodeSession | null, signal: AbortSignal, { prior, update, setStatus, onContext, chatId, thinking, steer }: ReplyTarget, folder?: (FolderOpener & { web?: boolean; webSessionId?: string })): Promise<number> {
   // Without a folder yet the model has one tool, open_project, and decides from the message whether it needs it; once a
   // folder is open (now or mid-reply) everything below follows the session.
   let session = code;
@@ -175,6 +177,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
     },
     onUpdate: progress(update),
     onContext,
+    ...(steer ? { steer } : {}),
   });
   if (choice.kind === 'cloud') applyUsage({ balance: outcome.balance, freeRemaining: null });
   update({

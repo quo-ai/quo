@@ -49,7 +49,8 @@ export interface Split {
 export function splitForSummary(messages: AgentMessage[], keep: { chars: number; messages: number } = KEEP): Split | null {
   let userIndex = -1;
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (messages[i].role === 'user') {
+    const message = messages[i];
+    if (message.role === 'user' && !message.added) {
       userIndex = i;
       break;
     }
@@ -82,6 +83,8 @@ function stepsText(middle: AgentMessage[], result: number): string[] {
         names.set(call.id, call.function.name);
         lines.push(`Agent called ${call.function.name} ${clip(call.function.arguments.replace(/\s+/g, ' '), ARGS_CHARS)}`);
       }
+    } else if (m.role === 'user') {
+      lines.push(`The person added: ${clip(m.content.trim(), SAID_CHARS)}`); // written while the work ran
     } else if (m.role === 'tool' && result > 0) {
       lines.push(`Result of ${names.get(m.tool_call_id) ?? 'a tool'}: ${clip(m.content.replace(/\s+/g, ' ').trim(), result)}`);
     }

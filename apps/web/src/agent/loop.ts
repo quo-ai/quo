@@ -46,6 +46,11 @@ export interface AgentDeps {
   /** How much conversation to send before old tool output is dropped, for a model with a smaller window. */
   contextChars?: number;
   /**
+   * Words the person queued while the reply runs (chat/queue.ts), taken at each step: they reach the model as the
+   * person's message as soon as the tools running now have finished, inside this reply, as Claude Code and pi do.
+   */
+  steer?: () => string | null;
+  /**
    * The model's window in tokens, when it is known (the person's own keys, Claude Agent). The conversation may then fill
    * it, less WINDOW_RESERVE, counted with the provider's own figures once it has given one (see windowChars); this takes
    * the place of contextChars.
@@ -134,9 +139,14 @@ export function countChanges(steps: AgentStep[]): number {
 /** Where the person's last message is: the work of this reply comes after it. */
 function lastUserIndex(messages: AgentMessage[]): number {
   let at = messages.length - 1;
-  while (at > 0 && messages[at].role !== 'user') at--;
+  while (at > 0 && !isRequest(messages[at])) at--;
   return Math.max(0, at);
 }
+
+/** The person's request: their message, not words they added while the reply ran (which belong to the reply's work). */
+export const isRequest = (message: AgentMessage): boolean => message.role === 'user' && !message.added;
+/** What is sent: the mark on added words is Quo's own, not the provider's. */
+const wire = (message: AgentMessage): AgentMessage => (message.role === 'user' && message.added ? { role: 'user', content: message.content } : message);
 
 /** The earlier chat is dropped this many messages at a time, as in a chat (TRIM_STEP in chat/context.ts), so the start stays cached. */
 const DROP_STEP = 8;
@@ -265,6 +275,13 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
     if (deps.signal.aborted) return { ...outcome, stopped: true };
     if (round >= maxSteps) return { ...outcome, limited: true, text: `I stopped after ${maxSteps} steps. Tell me to carry on, or raise the limit in Settings → Code mode.` };
 
+    // Words the person queued while the tools ran: theirs to read now, inside this reply, shown where they came in.
+    const added = round > 0 ? deps.steer?.() : null;
+    if (added) {
+      messages.push({ role: 'user', content: added, added: true });
+      steps.push({ id: `you-${steps.length}`, tool: 'user', title: 'You', status: 'done', text: added, startedAt: Date.now() });
+      show();
+    }
     let reply: StepReply | null = null;
     let sentChars = 0;
     // A provider that says the request was too long (the count was off, or a window is smaller than listed) gets one more
@@ -283,7 +300,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
         const sent = trimToolOutput(fitted, attempt > 0 ? Math.min(limit(), Math.round(sentChars * SHRINK)) : limit());
         sentChars = sizeOf(sent);
         deps.onContext?.(estimateTokens(sent), false);
-        reply = await deps.askModel([...sent], (text, reasoning) => show(text, reasoning));
+        reply = await deps.askModel(sent.map(wire), (text, reasoning) => show(text, reasoning));
       } catch (error) {
         if (deps.signal.aborted) return { ...outcome, stopped: true };
         if (attempt > 0 || !isTooLong(error)) throw error;

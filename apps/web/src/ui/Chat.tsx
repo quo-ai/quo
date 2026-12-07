@@ -35,7 +35,8 @@ import { useCodeMode } from './chat/useCodeMode';
 import type { CodeSession } from '../agent/session';
 import { useWebMode } from './chat/useWebMode';
 import { toast } from './Toasts';
-import { changedFiles, cutFrom, restoreCut } from '../chat/rewind';
+import { useRewind } from './chat/useRewind';
+import { enqueue, joinQueued, removeQueued, takeQueued, takeSteering, useQueued } from '../chat/queue';
 
 /** The free model's daily searches running out is said once, not after every reply. */
 let searchLimitShown = false;
@@ -132,11 +133,18 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
   }, [conversation?.id]);
   useEffect(() => setUndo(null), [code]);
 
+  // Messages sent while a reply runs (chat/queue.ts). Stop gives them back to the box; Send now keeps them to send next.
+  const queue = useQueued(conversation?.id);
+  const sendingNow = useRef(false);
   const stop = () => {
     if (!conversation) return;
     const local = stopRun(conversation.id);
     code?.stop();
     if (local) void localEngine.stop();
+    if (!sendingNow.current) {
+      const back = takeQueued(conversation.id);
+      if (back.length) composer.current?.restore(joinQueued(back), back.flatMap(item => item.attachments));
+    }
   };
 
   // Esc stops a reply in progress.
@@ -194,7 +202,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     const chatId = current.id;
     const controller = startRun(chatId, choice.kind === 'local');
     const setStatus = (next: ChatStatus) => setRunStatus(chatId, next, controller);
-    const target: ReplyTarget = { prior: modelMessages(current.messages.filter(m => m.id !== assistant.id)), update, setStatus, onContext: (tokens, exact) => shown.current === chatId && setLive({ tokens, exact }), chatId, thinking, signal: controller.signal };
+    const target: ReplyTarget = { prior: modelMessages(current.messages.filter(m => m.id !== assistant.id)), update, setStatus, onContext: (tokens, exact) => shown.current === chatId && setLive({ tokens, exact }), chatId, thinking, signal: controller.signal, steer: () => takeSteering(chatId) };
 
     beginGeneration(); // Quo Sync waits until the reply is finished
     try {
@@ -317,6 +325,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     }
   }
 
+  const { editFrom, goBack, retry } = useRewind({ conversation, busy, run, onChange, focus: () => composer.current?.focus(), undo, setUndo, setFailure: next => setFailure(next) });
+
   // Moved to another model after a failure: run the message again on it.
   const modelId = choice?.model.id;
   useEffect(() => {
@@ -324,61 +334,6 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     runAgain.current = false;
     retry();
   }, [modelId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // The chat as it is now, for an undo that must not overwrite anything sent since.
-  const latest = useRef(conversation);
-  useEffect(() => {
-    latest.current = conversation;
-  }, [conversation]);
-
-  /** What going back leaves behind in Code mode: the files stay as they are, and the take-back offer goes with its reply. */
-  function afterCut(removed: Message[]): string {
-    if (undo && removed.some(m => m.id === undo.messageId)) setUndo(null);
-    setFailure(null);
-    return changedFiles(removed) ? ' Files the agent changed stay as they are.' : '';
-  }
-
-  /** Sends an earlier message again, edited (with its files): the messages from it on are removed, and the chat goes on from there. */
-  function editFrom(messageId: string, text: string) {
-    if (!conversation || busy) return;
-    const index = conversation.messages.findIndex(m => m.id === messageId);
-    if (index < 0) return;
-    const { conversation: base, removed } = cutFrom(conversation, index);
-    const files = afterCut(removed);
-    if (files) toast(files.trim());
-    void run(base, text, false, conversation.messages[index].attachments);
-  }
-
-  /** Goes back to an earlier reply: the messages after it are removed, with a few seconds to undo. */
-  function goBack(messageId: string) {
-    if (!conversation || busy) return;
-    const index = conversation.messages.findIndex(m => m.id === messageId);
-    if (index < 0 || index === conversation.messages.length - 1) return;
-    const { conversation: cut, removed } = cutFrom(conversation, index + 1);
-    const files = afterCut(removed);
-    onChange(cut, true);
-    composer.current?.focus();
-    toast(`Went back. ${removed.length} message${removed.length === 1 ? '' : 's'} removed.${files}`, {
-      durationMs: 8000,
-      action: {
-        label: 'Undo',
-        run: () => {
-          const now = latest.current;
-          if (now?.id === cut.id && now.messages.length === cut.messages.length) onChange(restoreCut(now, removed), true);
-          else toast('The chat changed since, so it can’t be undone.');
-        },
-      },
-    });
-  }
-
-  /** Regenerates the last reply (or retries a failed turn) with the current model. */
-  function retry() {
-    if (!conversation || busy) return;
-    const list = conversation.messages;
-    const lastUserIndex = list.map(m => m.role).lastIndexOf('user');
-    if (lastUserIndex < 0) return;
-    void run({ ...conversation, messages: list.slice(0, lastUserIndex) }, list[lastUserIndex].content, false, list[lastUserIndex].attachments);
-  }
 
   async function copyLast() {
     const reply = [...messages].reverse().find(m => m.role === 'assistant' && !m.summary && m.content);
@@ -421,6 +376,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
   );
 
   const send = async (text: string, attachments: Attachment[] = []) => {
+    if (busy && conversation) return enqueue(conversation.id, text, attachments);
     if (busy || !choice) return;
     let base = conversation;
     // Nearly full: make room first, as the person chose (it can be turned off in the memory menu).
@@ -430,6 +386,14 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     const session = !code && attachments.length === 0 && chatProject(conversation?.id) ? await codeMode.resume() : null;
     void run(base, text, !conversation, attachments, session);
   };
+
+  // The reply has ended (or the chat opened idle) with messages waiting: they go out now, as one message, in order.
+  useEffect(() => {
+    if (!conversation || busy || !choice || !queue.length) return;
+    sendingNow.current = false;
+    const items = takeQueued(conversation.id);
+    void send(joinQueued(items), items.flatMap(item => item.attachments));
+  }, [busy, queue.length, conversation?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -478,6 +442,20 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
         freeLeft={cloud && choice.model.free && account ? account.free.remaining : null}
         blocked={choice?.kind === 'local' && offlineBusyElsewhere(conversation?.id) ? 'Your offline model is still answering in another chat. Wait for it, or stop it there.' : null}
         onSend={send}
+        queue={conversation ? {
+          items: queue,
+          steering: Boolean(code),
+          onQueue: (text, attachments) => enqueue(conversation.id, text, attachments),
+          onRemove: id => void removeQueued(conversation.id, id),
+          onEdit: id => {
+            const item = removeQueued(conversation.id, id);
+            if (item) composer.current?.restore(item.text, item.attachments);
+          },
+          onSendNow: () => {
+            sendingNow.current = true;
+            stop();
+          },
+        } : undefined}
         onStop={stop}
       />
     </>

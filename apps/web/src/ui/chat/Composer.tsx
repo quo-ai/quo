@@ -20,11 +20,26 @@ import { useMentions } from './useMentions';
 import { useVoiceInput } from '../useVoiceInput';
 import type { ChatStatus } from './types';
 import type { CodeMode } from './useCodeMode';
+import { QueuedMessages } from './QueuedMessages';
+import type { Queued } from '../../chat/queue';
 import { useAttachments } from './useAttachments';
 import { toast } from '../Toasts';
 
 export interface ComposerHandle {
   focus: () => void;
+  /** Puts words (and files) back in the box, ahead of what is typed there: a queued message given back. */
+  restore: (text: string, attachments?: Attachment[]) => void;
+}
+
+/** Messages queued while a reply runs (chat/queue.ts): sending while busy adds to it. */
+export interface ComposerQueue {
+  items: Queued[];
+  /** Code mode: the model reads them after its current step, not only after the reply. */
+  steering: boolean;
+  onQueue: (text: string, attachments: Attachment[]) => void;
+  onRemove: (id: string) => void;
+  onEdit: (id: string) => void;
+  onSendNow: () => void;
 }
 
 interface ComposerProps {
@@ -48,11 +63,13 @@ interface ComposerProps {
   blocked?: string | null;
   onSend: (text: string, attachments: Attachment[]) => void;
   onStop: () => void;
+  /** Messages sent while a reply runs wait here (chat/queue.ts). */
+  queue?: ComposerQueue;
 }
 
 /** The message box and the row of controls under it. */
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { choice, status, conversationId, codeMode, context, commands, lastUserText, thinking, thinkingLevels, onThinking, freeLeft, blocked, onSend, onStop },
+  { choice, status, conversationId, codeMode, context, commands, lastUserText, thinking, thinkingLevels, onThinking, freeLeft, blocked, onSend, onStop, queue },
   ref,
 ) {
   const [input, setInput] = useState('');
@@ -89,7 +106,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     inputRef.current?.focus();
   });
 
-  useImperativeHandle(ref, () => ({ focus: () => inputRef.current?.focus() }), []);
+  useImperativeHandle(ref, () => ({
+    focus: () => inputRef.current?.focus(),
+    restore: (text, attachments = []) => {
+      setInput(current => [text, current].filter(part => part.trim()).join('\n\n'));
+      if (attachments.length) files.restore(attachments);
+      inputRef.current?.focus();
+    },
+  }));
   useEffect(() => inputRef.current?.focus(), [conversationId]);
 
   // Grow the composer with its content.
@@ -132,11 +156,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 
   function send() {
     const trimmed = input.trim();
-    if ((!trimmed && !files.attachments.length) || busy || !choice) return;
-    if (blocked) return void toast(blocked);
+    if ((!trimmed && !files.attachments.length) || !choice || (busy && !queue)) return;
+    if (blocked && !busy) return void toast(blocked);
     const sent = files.attachments;
     setInput('');
     files.clear();
+    // While a reply runs, the message waits its turn (chat/queue.ts) instead of interrupting it.
+    if (busy && queue) return queue.onQueue(trimmed, sent);
     onSend(trimmed, sent);
   }
 
@@ -183,6 +209,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       )}
       {slashOpen && <CommandList items={slash} index={slashIndex} onHover={setSlashIndex} onRun={runCommand} />}
       <MentionList items={mentions.items} index={mentions.index} onHover={mentions.setIndex} onPick={mentions.choose} />
+      {queue && <QueuedMessages queue={queue} />}
       <form className={`composer glass${files.dragging ? ' dragging' : ''}${busy ? ' busy' : ''}`} data-where={cloud ? 'cloud' : choice?.kind === 'own' ? 'own' : 'device'} onSubmit={event => { event.preventDefault(); send(); }} {...files.dropTarget}>
         <AttachmentChips items={files.attachments} onRemove={files.remove} />
         <textarea
@@ -210,7 +237,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           <button
             type="button"
             className="icon-btn round press attach-btn"
-            disabled={!choice || busy}
+            disabled={!choice || (busy && !queue)}
             onClick={() => fileInput.current?.click()}
             aria-label="Attach files"
             title={`${vision ? 'Attach photos, PDFs and text files' : 'Attach PDFs and text files'}${remote ? `. They are sent to ${destination} with your message.` : ''}`}
@@ -257,6 +284,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           <span className="spacer" />
           {choice?.kind === 'own' && isClaudeAgent(choice.provider) && <PlanUsage />}
           {context.usage && <ContextMeter usage={context.usage} busy={busy} canSummarize={context.canSummarize} onSummarize={context.onSummarize} onNewChat={context.onNewChat} />}
+          {busy && queue && (input.trim() || files.attachments.length > 0) && (
+            <button key="queue" type="submit" className="send queue-send" aria-label="Queue this message" title={queue.steering ? 'Queue it (Enter): Quo reads it after its current step' : 'Queue it (Enter): sent when the reply ends'}>
+              <ArrowUp size={20} strokeWidth={2.4} />
+            </button>
+          )}
           {busy ? (
             <button key="stop" type="button" className="send stop" onClick={onStop} aria-label="Stop (Esc)" title="Stop (Esc)">
               <Square size={14} fill="currentColor" />

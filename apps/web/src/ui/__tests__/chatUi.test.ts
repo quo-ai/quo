@@ -97,6 +97,15 @@ describe('steps and code in the chat', () => {
     expect(renderToStaticMarkup(createElement(AgentSteps, { steps, live: true }))).toMatch(/class="step running"/);
   });
 
+  it('shows words the person added while the agent worked as their own, where they came in, never as a step', () => {
+    const you: AgentStep = { ...step('user'), title: 'You', text: 'use pnpm' };
+    const out = stretches([step('read_file'), you, step('read_file')]);
+    expect(out.map(s => [s.you?.text, s.steps.length])).toEqual([[undefined, 1], ['use pnpm', 1]]); // what followed belongs after the words
+    const html = renderToStaticMarkup(createElement(AgentSteps, { steps: [step('read_file'), you], live: false }));
+    expect(html).toMatch(/class="step-you"/);
+    expect(html).toMatch(/use pnpm/);
+  });
+
   it('titles a thought by its bold first line, when it has one', () => {
     expect(thoughtTitle('**Checking the tests**\n\nThe failure is in parse.')).toEqual({ title: 'Checking the tests', body: 'The failure is in parse.' });
     expect(thoughtTitle('**Done**')).toEqual({ title: 'Done', body: '' });
