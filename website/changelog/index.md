@@ -1,8 +1,24 @@
 # What’s new in Quo
 
-Last updated 6 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blob/master/CHANGELOG.md).
+Last updated 7 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blob/master/CHANGELOG.md).
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+
+## Quo Desktop 1.8.8
+
+2026-12-07
+
+### Changed
+
+- **Long Code mode sessions use the model's whole window** — with your own key or Claude Agent, work was summarised at about 130,000 tokens whatever the model holds (about a tenth of a 1M window). Now the window is filled to about 80% before the work is summarised, measured with the provider's own token counts.
+- **Fuller summaries of long sessions** — the summary is written from far more of the work (up to 400,000 characters, shortened step by step only when needed) and may run to 1,000 words; the files the work changed and read are listed under it exactly. The newest steps kept word for word are measured by size, as pi and OpenCode do.
+- **Helpers have no limits of their own** — a helper's brief and report can be any length (a brief over 4,000 characters was refused), and helpers stop at your step limit in Settings → Code mode, so "No limit" means none for them too.
+
+### Fixed
+
+- **A request that's too long is tried again** — when a provider says a Code mode request is too long, the work is summarised (or old output cut further) and the request sent once more, instead of ending the reply.
+- **The size of a session is checked at every step** — after any step that needed no summary, it wasn't checked again for four steps, so one large read could fill the window first.
+- **The message box no longer overlaps in Code mode** — the folder chip could be squeezed until its icon was drawn over the approval chip, and the Claude plan meter could show a long raw name ("seven day overage included"). Every plan limit now has a short name ("Week 20%"), and a full row gives way in order so Send always stays in the box. The branch is in the folder menu.
 
 ## Quo Desktop 1.8.7
 

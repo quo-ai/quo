@@ -41,8 +41,22 @@
 </div></header>
 <main id="main" class="doc">
 <h1>What’s new in Quo</h1>
-<p class="meta">Last updated 6 December 2026. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>
+<p class="meta">Last updated 7 December 2026. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>
 <p>Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (<code>desktop-v*</code> tags); the phone app has its own numbers. The format follows <a href="https://keepachangelog.com/en/1.0.0/">Keep a Changelog</a>.</p>
+<h2 id="desktop-1-8-8">Quo Desktop 1.8.8</h2>
+<p class="meta">2026-12-07</p>
+<h3>Changed</h3>
+<ul>
+<li><strong>Long Code mode sessions use the model's whole window</strong> — with your own key or Claude Agent, work was summarised at about 130,000 tokens whatever the model holds (about a tenth of a 1M window). Now the window is filled to about 80% before the work is summarised, measured with the provider's own token counts.</li>
+<li><strong>Fuller summaries of long sessions</strong> — the summary is written from far more of the work (up to 400,000 characters, shortened step by step only when needed) and may run to 1,000 words; the files the work changed and read are listed under it exactly. The newest steps kept word for word are measured by size, as pi and OpenCode do.</li>
+<li><strong>Helpers have no limits of their own</strong> — a helper's brief and report can be any length (a brief over 4,000 characters was refused), and helpers stop at your step limit in Settings → Code mode, so "No limit" means none for them too.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li><strong>A request that's too long is tried again</strong> — when a provider says a Code mode request is too long, the work is summarised (or old output cut further) and the request sent once more, instead of ending the reply.</li>
+<li><strong>The size of a session is checked at every step</strong> — after any step that needed no summary, it wasn't checked again for four steps, so one large read could fill the window first.</li>
+<li><strong>The message box no longer overlaps in Code mode</strong> — the folder chip could be squeezed until its icon was drawn over the approval chip, and the Claude plan meter could show a long raw name ("seven day overage included"). Every plan limit now has a short name ("Week 20%"), and a full row gives way in order so Send always stays in the box. The branch is in the folder menu.</li>
+</ul>
 <h2 id="desktop-1-8-7">Quo Desktop 1.8.7</h2>
 <p class="meta">2026-12-06</p>
 <h3>Fixed</h3>
