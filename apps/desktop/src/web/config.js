@@ -10,7 +10,7 @@ const { WebError } = require('./errors');
  * the page may call: only setOpenAny(), which ipc.js calls after the person agrees in a native dialog.
  */
 
-const BACKENDS = ['auto', 'brave', 'tavily', 'exa', 'searxng', 'duckduckgo'];
+const BACKENDS = ['auto', 'brave', 'tavily', 'exa', 'searxng', 'duckduckgo', 'exa_free', 'parallel'];
 
 class WebConfig {
   constructor(file) {

@@ -3,10 +3,12 @@ import { ChevronRight, ExternalLink } from 'lucide-react';
 import { NativeError, unwrap, type DesktopWeb, type NativeResult, type WebBackendState, type WebState } from '../../native';
 
 const AUTO: WebBackendState = { id: 'auto', name: 'Automatic', needsKey: false, needsUrl: false, keyUrl: null, configured: true, last4: null };
-const AUTO_HINT = 'The first of these that is set up: a service with a key, then your SearXNG, then DuckDuckGo.';
+const AUTO_HINT = 'The first of these that is set up: a service with a key, then your SearXNG, then DuckDuckGo, then Exa or Parallel without a key when DuckDuckGo is blocked.';
 const NOTES: Record<string, string> = {
   duckduckgo: 'Needs nothing. It reads DuckDuckGo’s results page, so it can stop working or ask for a CAPTCHA.',
   searxng: 'Your own or any public SearXNG, with its JSON format turned on. No key.',
+  exa_free: 'Needs nothing. Exa’s own search for tools, with a few free searches; your searches go to Exa.',
+  parallel: 'Needs nothing. Parallel’s own search for tools, with a few free searches; your searches go to Parallel.',
 };
 
 const reason = (error: unknown) => (error instanceof NativeError ? error.message : error instanceof Error ? error.message : 'Something went wrong. Try again.');

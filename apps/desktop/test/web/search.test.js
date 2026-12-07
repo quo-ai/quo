@@ -6,7 +6,7 @@ const path = require('node:path');
 const { describe, it } = require('node:test');
 const { KeyStore } = require('../../src/web/../providers/keystore');
 const { WebConfig } = require('../../src/web/config');
-const { parseDuckDuckGo, search } = require('../../src/web/search');
+const { mcpAnswer, parseDuckDuckGo, search } = require('../../src/web/search');
 const { WebService } = require('../../src/web/service');
 const { fakeSafeStorage, temp } = require('../providers/helpers');
 
@@ -69,6 +69,30 @@ describe('search services', () => {
 });
 
 describe('choosing a service', () => {
+  it('the keyless services: one tool call to Exa’s and Parallel’s own MCP addresses, results read from either reply shape', async () => {
+    const calls = [];
+    const exaText = 'Title: Server docs\nURL: https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md\nPublished: N/A\nHighlights:\nRun llama-server with a model.\n\n---\n\nTitle: N/A\nURL: https://nameless.example/\nText: no title';
+    const exaStream = `event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress","params":{}}\n\nevent: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: exaText }] } })}\n\n`;
+    const exa = await search('exa_free', { query: 'llama server', count: 5, fetchFn: async (url, init) => (calls.push({ url, init }), new Response(exaStream)) });
+    assert.deepEqual(exa, [{ title: 'Server docs', url: 'https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md', snippet: 'Run llama-server with a model.' }]);
+    assert.equal(calls[0].url, 'https://mcp.exa.ai/mcp');
+    assert.equal(calls[0].init.method, 'POST');
+    assert.deepEqual(JSON.parse(calls[0].init.body), { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'web_search_exa', arguments: { query: 'llama server', numResults: 5 } } });
+    assert.equal(calls[0].init.headers.authorization, undefined); // no key of anyone's goes
+    const parallel = await search('parallel', { query: 'q', count: 2, fetchFn: async (url, init) => (calls.push({ url, init }), new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [], structuredContent: { results: [{ url: 'https://p.example/', title: 'P', excerpts: ['one', 'two'] }, { url: 'ftp://x', title: 'bad' }] } } }))) });
+    assert.deepEqual(parallel, [{ title: 'P', url: 'https://p.example/', snippet: 'one two' }]);
+    assert.equal(calls[1].url, 'https://search.parallel.ai/mcp');
+    assert.deepEqual(JSON.parse(calls[1].init.body).params, { name: 'web_search', arguments: { objective: 'q', search_queries: ['q'] } });
+  });
+
+  it('the keyless services say when their free searches are used up, or when they answer nonsense', async () => {
+    await rejects(search('exa_free', { query: 'q', count: 3, fetchFn: reply({ jsonrpc: '2.0', id: 1, result: { isError: true, content: [{ type: 'text', text: 'rate limit' }] } }) }), 'limit');
+    await rejects(search('parallel', { query: 'q', count: 3, fetchFn: reply({ jsonrpc: '2.0', id: 1, error: { message: 'bad request' } }) }), 'failed');
+    await rejects(search('exa_free', { query: 'q', count: 3, fetchFn: reply('<html>not mcp</html>') }), 'failed');
+    await rejects(search('exa_free', { query: 'q', count: 3, fetchFn: reply('', 403) }), 'auth'); // keyless needs a direct IPv4 connection
+    assert.equal(mcpAnswer('data: {"jsonrpc":"2.0","id":1,"method":"ping"}\n'), null); // a request from the server is not the answer
+  });
+
   async function setup(fetchFn, backend = 'auto', saved = {}) {
     const dir = temp();
     const keys = new KeyStore({ file: path.join(dir, 'keys.json'), safeStorage: fakeSafeStorage() });
@@ -119,6 +143,20 @@ describe('choosing a service', () => {
     const byId = Object.fromEntries(state.backends.map(b => [b.id, b]));
     assert.deepEqual([byId.tavily.configured, byId.tavily.last4, byId.brave.configured, byId.searxng.configured, byId.duckduckgo.configured], [true, '1234', false, true, true]);
     assert.ok(!JSON.stringify(state).includes(KEY));
+  });
+
+  it('automatic, with no key: DuckDuckGo first, and Exa’s keyless search only when DuckDuckGo wants a CAPTCHA', async () => {
+    const asked = [];
+    const exaReply = JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: 'Title: Found\nURL: https://f.example/\nText: t' }] } });
+    const captcha = '<html>Our systems detected unusual traffic. captcha</html>';
+    const { service } = await setup(async url => { asked.push(new URL(url).host); return new Response(url.includes('duckduckgo') ? captcha : exaReply); });
+    const result = await service.search('chat-k', 'q');
+    assert.deepEqual(asked, ['html.duckduckgo.com', 'mcp.exa.ai']);
+    assert.match(result.text, /\(Exa without a key\)/);
+    const happy = await setup(async url => (asked.push(new URL(url).host), new Response(url.includes('duckduckgo') ? DUCK : exaReply)));
+    asked.length = 0;
+    await happy.service.search('chat-k', 'q');
+    assert.deepEqual(asked, ['html.duckduckgo.com']); // DuckDuckGo working: no query goes to Exa
   });
 
   it('keeps the settings tidy: known services, safe addresses', async () => {
