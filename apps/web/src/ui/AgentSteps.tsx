@@ -93,8 +93,10 @@ function Thought({ text }: { text: string }) {
   );
 }
 
-function Row({ step, openByDefault = false }: { step: AgentStep; openByDefault?: boolean }) {
-  const elapsed = useElapsed(step.status === 'running');
+function Row({ step: given, live, openByDefault = false }: { step: AgentStep; live: boolean; openByDefault?: boolean }) {
+  // A step only runs while its reply does: once the reply is over (stopped, failed, the app restarted), it shows as stopped.
+  const step = !live && given.status === 'running' ? { ...given, status: 'stopped' as const } : given;
+  const elapsed = useElapsed(step.status === 'running', 4, step.startedAt);
   const clock = elapsed !== null && <span className="step-time" aria-label={`${formatElapsed(elapsed)} so far`}>{formatElapsed(elapsed)}</span>;
   return (
     <li className={`step ${step.status}`}>
@@ -149,10 +151,10 @@ export function stretches(steps: AgentStep[]): Stretch[] {
 }
 
 /** A step, after what the model thought before it (the thought of the step that leads a stretch goes before its words). */
-const rowsOf = (steps: AgentStep[], said: AgentStep | undefined, openPlan: string | undefined) =>
+const rowsOf = (steps: AgentStep[], said: AgentStep | undefined, openPlan: string | undefined, live: boolean) =>
   steps.flatMap(step => [
     ...(step.reasoning && step !== said ? [<Thought key={`${step.id}-thought`} text={step.reasoning} />] : []),
-    <Row key={step.id} step={step} openByDefault={step.id === openPlan} />,
+    <Row key={step.id} step={step} live={live} openByDefault={step.id === openPlan} />,
   ]);
 
 /**
@@ -174,12 +176,12 @@ export function AgentSteps({ steps, live = false }: { steps: AgentStep[]; live?:
                 <li key={`${folded[0].id}-fold`} className="step-fold">
                   <details>
                     <summary><ChevronRight size={13} className="step-chev-start" /> {foldSummary(folded)}</summary>
-                    <ul className="steps">{rowsOf(folded, said, latestPlan)}</ul>
+                    <ul className="steps">{rowsOf(folded, said, latestPlan, live)}</ul>
                   </details>
                 </li>,
               ]
             : []),
-          ...rowsOf(stretch.slice(folded.length), said, latestPlan),
+          ...rowsOf(stretch.slice(folded.length), said, latestPlan, live),
         ];
       })}
     </ul>

@@ -47,12 +47,14 @@ const remember = (id: string) => {
 export class CodeSession {
   /** Plan mode: only reading. The desktop app enforces it too, so this is what the model is offered, not the rule. */
   plan = false;
-  /** The approval level (native Autonomy): every session starts asking. */
+  /** The approval level (native Autonomy): "ask", unless the person chose to remember a looser one for this folder. */
   autonomy: Autonomy = 'ask';
   /** The settings let models search (and the computer is online): the web tools are offered to the model only then. */
   webOn = true;
 
-  private constructor(private bridge: DesktopAgent, readonly info: CodeSessionInfo, readonly project: CodeProject) {}
+  private constructor(private bridge: DesktopAgent, readonly info: CodeSessionInfo, readonly project: CodeProject) {
+    if (info.autonomy === 'risky' || info.autonomy === 'all') this.autonomy = info.autonomy;
+  }
 
   /** The tools to offer the model right now. */
   get tools(): string[] {

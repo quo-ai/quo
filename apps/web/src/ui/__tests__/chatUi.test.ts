@@ -2,7 +2,8 @@ import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { exactCommand, matchCommands, type Command } from '../../chat/commands';
 import type { AgentStep } from '../../agent/types';
-import { foldSummary, stretches, thoughtTitle } from '../AgentSteps';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { AgentSteps, foldSummary, stretches, thoughtTitle } from '../AgentSteps';
 import { textOf } from '../Markdown';
 import { buildCommands, type CommandActions, type CommandState } from '../chat/useCommands';
 
@@ -86,6 +87,14 @@ describe('steps and code in the chat', () => {
     expect(out.flatMap(s => s.steps)).toEqual(steps);
     expect(stretches([said('read_file', 'Looking.')])[0].said?.text).toBe('Looking.');
     expect(stretches([])).toEqual([]);
+  });
+
+  it('shows a step as running only while its reply is live: afterwards it was stopped, with no clock', () => {
+    const steps: AgentStep[] = [{ ...step('task'), status: 'running', startedAt: Date.now() - 60_000 }];
+    const after = renderToStaticMarkup(createElement(AgentSteps, { steps, live: false }));
+    expect(after).toMatch(/class="step stopped"/);
+    expect(after).not.toMatch(/step-time|step-working/);
+    expect(renderToStaticMarkup(createElement(AgentSteps, { steps, live: true }))).toMatch(/class="step running"/);
   });
 
   it('titles a thought by its bold first line, when it has one', () => {

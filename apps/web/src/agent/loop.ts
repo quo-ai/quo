@@ -220,7 +220,7 @@ async function condense(messages: AgentMessage[], deps: AgentDeps, limit: number
   if (!split || !user || user.role !== 'user') return null;
   const previous = previousReport(user.content);
   const budget = Math.min(TRANSCRIPT_MAX, Math.max(TRANSCRIPT_CHARS, Math.round(limit * TRANSCRIPT_SHARE)));
-  const step: AgentStep = { id: `summary-${steps.length}`, tool: 'summary', status: 'running', title: 'Summarising the earlier work to save space…' };
+  const step: AgentStep = { id: `summary-${steps.length}`, tool: 'summary', status: 'running', title: 'Summarising the earlier work to save space…', startedAt: Date.now() };
   steps.push(step);
   show();
   try {
@@ -332,7 +332,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
 
     for (const [index, call] of reply.toolCalls.entries()) {
       const args = parseArguments(call.arguments);
-      const step: AgentStep = { id: call.id, tool: call.name, status: 'running', title: describeRunning(call.name, args ?? {}), ...(index === 0 && thought ? { reasoning: thought } : {}), ...(index === 0 && reply.content.trim() ? { text: reply.content.trim() } : {}) };
+      const step: AgentStep = { id: call.id, tool: call.name, status: 'running', title: describeRunning(call.name, args ?? {}), startedAt: Date.now(), ...(index === 0 && thought ? { reasoning: thought } : {}), ...(index === 0 && reply.content.trim() ? { text: reply.content.trim() } : {}) };
       steps.push(step);
       show();
       const sameAsBefore = args !== null && `${call.name} ${JSON.stringify(args)}` === previous;

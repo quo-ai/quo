@@ -7,13 +7,14 @@ import { codePanel } from '../agent/codePanel';
 import { agentRating } from '../agent/capability';
 import { usesFolderLoop } from '../agent/route';
 import { isLevel, type ThinkChoice } from '../../shared/thinking';
-import { defaultThinking, LEVEL_LABEL, nextLevel, thinkingLevels } from '../chat/thinking';
+import { defaultThinking, LEVEL_LABEL, nextLevel, saveThinking, savedThinking, thinkingLevels } from '../chat/thinking';
 import { chatProject, rememberChatProject } from '../agent/session';
 import { codeSettings } from '../codeSettings';
 import { modelMessages, summarize } from '../chat/summary';
 import { autoSummarize, MIN_MESSAGES, SUMMARIZE_AT } from '../context/settings';
 import { contextUsage, ratio, type ContextMode } from '../context/usage';
 import { replyInCloud, replyOffline, replyOwn, replyWithAgent, replyWithWeb, type ReplyTarget } from '../chat/replies';
+import { settleSteps } from '../agent/settle';
 import { makeImages } from '../images/make';
 import { hasImagesToMake, replyWithImage, replyWithImageFollowUp, showingImages } from '../images/reply';
 import { asImageAsk } from '../images/tags';
@@ -87,8 +88,13 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
   const { code } = codeMode;
   const levels = thinkingLevels(choice);
   const startLevel = defaultThinking(choice);
-  // A model has its own levels and its own starting point; a choice made for another model doesn't carry over.
-  useEffect(() => setThinking(startLevel), [choice?.model.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A model has its own levels and its own starting point; a choice made for another model doesn't carry over. The choice
+  // last made for this model is kept (chat/thinking.ts), so it starts there again after a restart or a switch.
+  useEffect(() => setThinking(savedThinking(choice) ?? startLevel), [choice?.model.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chooseThinking = (level: ThinkChoice) => {
+    setThinking(level);
+    saveThinking(choice, level);
+  };
   // The model's levels can change under it (Claude Agent learns them from Claude Code): a choice it no longer has goes back to the start.
   useEffect(() => {
     if (levels.length && !levels.includes(thinking)) setThinking(startLevel);
@@ -255,7 +261,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       if (failed.code === 'offline' || failed.code === 'provider_unreachable') reportNetworkFailure();
       // The chat may have been moved to the offline model: the message runs again there, once.
       runAgain.current = Boolean(onFailure?.(failed));
-      current = { ...current, messages: current.messages.filter(m => m.id !== assistant.id || m.content || m.steps?.length || m.images?.length) };
+      // The reply is over: steps that were going ran no further (stopped by the person, or ended by the failure).
+      current = { ...current, messages: current.messages.filter(m => m.id !== assistant.id || m.content || m.steps?.length || m.images?.length).map(m => (m.id === assistant.id ? { ...m, steps: settleSteps(m.steps, controller.signal.aborted ? 'stopped' : 'failed') } : m)) };
       onChange(current, true);
     } finally {
       endGeneration();
@@ -394,7 +401,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       summarize: () => conversation && void summarizeConversation(conversation, false),
       toggleCode: () => void codeMode.toggle(),
       togglePlan: () => void codeMode.togglePlan(),
-      toggleThinking: () => setThinking(current => nextLevel(levels, current)),
+      toggleThinking: () => chooseThinking(nextLevel(levels, thinking)),
       undo: () => void takeBack(),
       chooseFolder: () => void codeMode.changeFolder(),
       models: () => onAction('models'),
@@ -456,7 +463,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
         context={{ usage, canSummarize: Boolean(conversation) && modelMessages(messages).length >= 2, onSummarize: () => conversation && void summarizeConversation(conversation, false), onNewChat: () => onAction('new-chat') }}
         thinking={thinking}
         thinkingLevels={levels}
-        onThinking={setThinking}
+        onThinking={chooseThinking}
         freeLeft={cloud && choice.model.free && account ? account.free.remaining : null}
         blocked={choice?.kind === 'local' && offlineBusyElsewhere(conversation?.id) ? 'Your offline model is still answering in another chat. Wait for it, or stop it there.' : null}
         onSend={send}

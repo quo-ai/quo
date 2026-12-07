@@ -6,15 +6,19 @@ export function formatElapsed(seconds: number): string {
   return whole < 60 ? `${whole}s` : `${Math.floor(whole / 60)}m ${String(whole % 60).padStart(2, '0')}s`;
 }
 
-/** How many whole seconds `running` has been true, or null until it has been a few (a quick step shows no clock). */
-export function useElapsed(running: boolean, showAfter = 4): number | null {
+/**
+ * How many whole seconds something has been running: since `since` when it says when it started (a step), otherwise since
+ * `running` became true. Null when it isn't running, and until it has been a few seconds (a quick step shows no clock).
+ */
+export function useElapsed(running: boolean, showAfter = 4, since?: number): number | null {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     if (!running) return;
-    const started = Date.now();
-    setSeconds(0);
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    const started = since ?? Date.now();
+    const tick = () => setSeconds(Math.max(0, Math.floor((Date.now() - started) / 1000)));
+    tick();
+    const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [running]);
+  }, [running, since]);
   return running && seconds >= showAfter ? seconds : null;
 }

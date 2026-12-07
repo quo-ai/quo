@@ -15,6 +15,7 @@ const { readInstructions } = require('./instructions');
 const { createApproved } = require('./workspace');
 const { AgentSession, PLAN_TOOLS, TOOL_NAMES } = require('./session');
 const { DESCRIPTIONS } = require('./autonomy');
+const { RememberedLevels } = require('./levels');
 
 /**
  * Connects the web app's Code mode to the agent. Everything is reachable only from
@@ -68,6 +69,8 @@ const publicProject = project => ({ id: project.id, name: project.name, hint: wh
 function setupAgent({ web = null, mcp = null } = {}) {
   const userData = app.getPath('userData');
   const projects = new Projects(path.join(userData, 'code-projects.json'));
+  // Approval levels the person chose to keep for a folder (levels.js): read and written here only.
+  const levels = new RememberedLevels(path.join(userData, 'code-levels.json'));
   const repos = new RepoCache({ directory: path.join(userData, 'code-repos') });
   const sessions = new Map();
 
@@ -195,18 +198,23 @@ function setupAgent({ web = null, mcp = null } = {}) {
     const session = new AgentSession({ root: real, name: project.name, repos, web, webSession: id, autoReadOnly: autoReadOnly !== false, compact: compact === true, creditQuo: creditQuo !== false, allowPush: allowPush !== false, openExternal: url => shell.openExternal(url), approve: request => ask(window, request), mcp });
     sessions.set(id, { session, owner: event.sender.id, project: project.id, controllers: new Set() });
     event.sender.once('destroyed', () => endSession(id));
-    return { sessionId: id, name: project.name, platform: process.platform, tools: TOOL_NAMES.filter(name => !(compact === true && name === 'update_plan') && !(allowPush === false && name === 'git_push')), planTools: compact === true ? PLAN_TOOLS.filter(name => name !== 'update_plan') : PLAN_TOOLS, instructions: await readInstructions(real), hint: whereIs(real), git: await gitInfo(real) };
+    // A level the person chose, in the native dialog, to keep for this very folder; any other folder starts at "ask".
+    const kept = levels.get(real);
+    if (kept) session.setAutonomy(kept);
+    return { sessionId: id, name: project.name, autonomy: session.autonomy, platform: process.platform, tools: TOOL_NAMES.filter(name => !(compact === true && name === 'update_plan') && !(allowPush === false && name === 'git_push')), planTools: compact === true ? PLAN_TOOLS.filter(name => name !== 'update_plan') : PLAN_TOOLS, instructions: await readInstructions(real), hint: whereIs(real), git: await gitInfo(real) };
   });
 
   handle('agent:files', ({ sessionId, query }, event) => owned(sessionId, event).session.suggestFiles(query));
 
   handle('agent:mode', ({ sessionId, mode }, event) => owned(sessionId, event).session.setMode(mode));
-  // The approval level (autonomy.js). Back to "ask" at once; anything looser only after the person agrees in a window the
-  // page can't draw or click, and only for this session.
+  // The approval level (autonomy.js). Back to "ask" at once (and the folder forgets any level it kept); anything looser
+  // only after the person agrees in a window the page can't draw or click, for this session, and for later sessions in
+  // the same folder only when they leave "Remember for this folder" ticked.
   handle('agent:autonomy', async ({ sessionId, level }, event) => {
     const { session } = owned(sessionId, event);
     if (level === 'ask') {
       session.setAutonomy('ask');
+      levels.set(session.rootReal, 'ask');
       return 'ask';
     }
     const about = Object.hasOwn(DESCRIPTIONS, level) ? DESCRIPTIONS[level] : null;
@@ -221,8 +229,13 @@ function setupAgent({ web = null, mcp = null } = {}) {
       defaultId: 1, // Enter keeps asking.
       cancelId: 1,
       noLink: true,
-    }).catch(() => ({ response: 1 }));
-    if (choice.response === 0) session.setAutonomy(level);
+      checkboxLabel: 'Remember for this folder',
+      checkboxChecked: true,
+    }).catch(() => ({ response: 1, checkboxChecked: false }));
+    if (choice.response === 0) {
+      session.setAutonomy(level);
+      levels.set(session.rootReal, choice.checkboxChecked ? level : 'ask');
+    }
     return session.autonomy;
   });
 

@@ -3,7 +3,7 @@ import type { Conversation } from './types';
 
 /**
  * Chats live in IndexedDB on this device only (the database is opened in
- * ../db.ts). One record per conversation; writes happen per completed turn,
+ * ../db.ts). One record per conversation; writes happen per completed turn (and per finished step while a Code mode reply works),
  * never per streamed token.
  */
 

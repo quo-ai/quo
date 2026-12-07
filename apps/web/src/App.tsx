@@ -6,6 +6,7 @@ import { allLocalModels, getLocalModel, LOCAL_MODELS, type LocalModel } from './
 import { refreshCustomModels, useCustomModels } from './customModels';
 import { nativeBridge } from './native';
 import { deleteConversation, listConversations, saveConversation } from './chat/store';
+import { settleInterrupted } from './agent/settle';
 import type { Conversation } from './chat/types';
 import { getAccount, refreshAccount, subscribeAccount, type Account } from './cloud/account';
 import { isUnlocked } from './cloud/access';
@@ -164,7 +165,8 @@ export function App() {
     // Models the user added come first, so they count as installed from the start.
     void refreshCustomModels().then(initDownloads);
     void isPersisted().then(setPersisted);
-    void listConversations().then(setConversations).catch(() => {});
+    // Nothing runs at start: a reply the app closed during is over (agent/settle.ts).
+    void listConversations().then(list => setConversations(settleInterrupted(list))).catch(() => {});
     void getDeviceProfile().then(setDevice);
     void loadCatalog().then(setCatalog);
     void refreshAccount();

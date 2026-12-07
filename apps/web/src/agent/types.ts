@@ -13,6 +13,8 @@ export interface AgentStep {
   detail?: { kind: 'diff' | 'output' | 'plan' | 'note'; body: string };
   /** Files a helper changed (the task tool, kind "change"), so Undo takes them back with the rest of the reply. */
   changes?: number;
+  /** When it started (ms), so its clock counts from then, however often the chat is drawn again. */
+  startedAt?: number;
 }
 
 /** What a tool gave back (apps/desktop/src/agent/session.js). */

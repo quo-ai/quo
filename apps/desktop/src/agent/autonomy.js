@@ -1,7 +1,8 @@
 'use strict';
 
 // How much Quo Code may do without asking. A session starts at "ask"; only the person can change it, in a window the main
-// process makes (ipc.js: agent:autonomy), and it lasts for that session only.
+// process makes (ipc.js: agent:autonomy). It lasts for that session, and for later sessions in the same folder only when
+// the person leaves "Remember for this folder" ticked in that window (levels.js keeps it, in main only).
 //
 //   ask    every edit, command, commit, push, opened page and outside folder is asked about (read-only commands run, as
 //          a setting allows).
@@ -64,12 +65,12 @@ function needsAsking(level, kind, { command } = {}) {
 const DESCRIPTIONS = {
   risky: {
     message: 'Let Quo work without asking, except for risky steps?',
-    detail: 'For this session, Quo edits files in the project and runs commands without asking you first.\n\nIt still asks before commands that delete, move or install anything, download or reach another computer, need administrator rights, or touch files outside the project, and before every commit and push. It can’t recognise every risky command, so use this for projects you trust.',
+    detail: 'Quo edits files in the project and runs commands without asking you first.\n\nIt still asks before commands that delete, move or install anything, download or reach another computer, need administrator rights, or touch files outside the project, and before every commit and push. It can’t recognise every risky command, so use this for projects you trust.',
     button: 'Ask only for risky steps',
   },
   all: {
     message: 'Let Quo do everything without asking?',
-    detail: 'For this session, Quo edits files, runs any command (including ones that delete files, install software or reach the internet), reads outside the project and commits, all without asking you first. It still asks before every push.\n\nSecrets files stay unreadable and force pushes stay refused, but a command can still do anything you could do in a terminal. Use this only for projects you trust, or a folder you can throw away.',
+    detail: 'Quo edits files, runs any command (including ones that delete files, install software or reach the internet), reads outside the project and commits, all without asking you first. It still asks before every push.\n\nSecrets files stay unreadable and force pushes stay refused, but a command can still do anything you could do in a terminal. Use this only for projects you trust, or a folder you can throw away.',
     button: 'Don’t ask',
   },
 };

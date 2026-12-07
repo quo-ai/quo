@@ -11,7 +11,8 @@ import { openProjectTool, type FolderOpener } from '../agent/folder';
 import { runSubagent, TASK_TOOL } from '../agent/subagent';
 import { isToolServerTool, runToolServerTool, toolServersFor } from '../agent/toolServers';
 import type { CodeSession } from '../agent/session';
-import type { AgentMessage, StepReply } from '../agent/types';
+import type { AgentMessage, AgentStep, StepReply } from '../agent/types';
+import { settleSteps } from '../agent/settle';
 import { applyUsage } from '../cloud/account';
 import { generateCloud, type CloudResult } from '../cloud/cloudEngine';
 import { localEngine } from '../engine/localEngine';
@@ -58,6 +59,23 @@ export interface ReplyTarget {
   thinking?: ThinkChoice;
   /** This chat's Stop (chat/runs.ts): replies in other chats run on. */
   signal?: AbortSignal;
+}
+
+/** At most one save this often while a reply works (chat/store.ts writes whole chats, so never per word). */
+const SAVE_EVERY_MS = 1500;
+
+/**
+ * The reply's progress as it goes, saved each time a step finishes (at most every SAVE_EVERY_MS), so closing the app
+ * part way keeps the steps done so far (settleInterrupted marks the rest stopped when it starts again).
+ */
+export function progress(update: ReplyTarget["update"], now: () => number = Date.now) {
+  let saved = { done: 0, at: 0 };
+  return ({ steps, text, reasoning }: { steps: AgentStep[]; text: string; reasoning: string }) => {
+    const done = steps.filter(step => step.status !== 'running').length;
+    const persist = done > saved.done && now() - saved.at >= SAVE_EVERY_MS;
+    if (persist) saved = { done, at: now() };
+    update({ content: text, reasoning: reasoning || undefined, steps }, persist);
+  };
 }
 
 /** How much of a conversation to send a model: about 70% of its window, in characters, at most CONTEXT_CHARS (helpers, web chats, and Code mode when the window isn't known). */
@@ -155,14 +173,15 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       // Helpers keep the person's step limit ("No limit" is none for them too) and the model's window.
       return runSubagent(args, { askModel: ask({ tools, role: change ? 'worker' : 'explore' }), tools, runTool: (tool, toolArgs) => active.run(tool, toolArgs), signal, contextChars: windowChars, ...(choice.kind === 'own' && choice.model.contextTokens ? { contextTokens: choice.model.contextTokens } : {}), maxSteps: maxSteps || Infinity, onCost: charged => (helperCost += charged), onProgress: progress });
     },
-    onUpdate: ({ steps, text, reasoning }) => update({ content: text, reasoning: reasoning || undefined, steps }, false),
+    onUpdate: progress(update),
     onContext,
   });
   if (choice.kind === 'cloud') applyUsage({ balance: outcome.balance, freeRemaining: null });
   update({
     content: outcome.text,
     reasoning: outcome.reasoning || undefined,
-    steps: outcome.steps,
+    // Whatever was still going when the reply ended (a Stop during tools that ran together) went no further.
+    steps: settleSteps(outcome.steps),
     sources: outcome.sources.length ? outcome.sources : undefined,
     stopped: outcome.stopped || undefined,
     ...(choice.kind === 'cloud' ? { charged: Math.round((outcome.charged + helperCost) * 100) / 100 } : choice.kind === 'own' ? { usage: outcome.usage ?? undefined, served: outcome.model } : {}),
@@ -195,10 +214,10 @@ export async function replyWithWeb(choice: OwnChoice | LocalChoice, sessionId: s
       : (messages, onText) => askLocalAgentModel(choice.model, messages, options(onText)),
     contextChars: choice.kind === 'own' ? contextChars(choice.model) : agentContextChars(choice.model.contextSize),
     runTool: (name, args) => runWebTool(sessionId, name, args, compact),
-    onUpdate: ({ steps, text, reasoning }) => update({ content: text, reasoning: reasoning || undefined, steps }, false),
+    onUpdate: progress(update),
     onContext,
   });
-  update({ content: outcome.text, reasoning: outcome.reasoning || undefined, steps: outcome.steps, sources: outcome.sources.length ? outcome.sources : undefined, stopped: outcome.stopped || undefined, ...(choice.kind === 'own' ? { usage: outcome.usage ?? undefined, served: outcome.model } : {}) }, true);
+  update({ content: outcome.text, reasoning: outcome.reasoning || undefined, steps: settleSteps(outcome.steps), sources: outcome.sources.length ? outcome.sources : undefined, stopped: outcome.stopped || undefined, ...(choice.kind === 'own' ? { usage: outcome.usage ?? undefined, served: outcome.model } : {}) }, true);
 }
 
 /** Whether the web search that was asked for ran (see CloudResult.web). */

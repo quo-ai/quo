@@ -54,3 +54,41 @@ export const levelHint = (level: ThinkChoice, local: boolean): string =>
 
 /** The next level in the list, for the /think command. */
 export const nextLevel = (levels: ThinkChoice[], current: ThinkChoice): ThinkChoice => levels[(levels.indexOf(current) + 1) % levels.length] ?? levels[0] ?? 'off';
+
+const SAVED_KEY = 'quo.thinking';
+const SAVED_MAX = 100;
+const keyOf = (choice: ModelChoice) => `${choice.kind}:${choice.kind === 'own' ? `${choice.provider.id}:` : ''}${choice.model.id}`;
+const isChoice = (value: unknown): value is ThinkChoice => typeof value === 'string' && Object.hasOwn(LEVEL_LABEL, value);
+
+function readSaved(): Record<string, ThinkChoice> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '{}');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, ThinkChoice] => isChoice(entry[1])));
+  } catch {
+    return {};
+  }
+}
+
+/** The Thinking choice last made for this model on this device, when it still has that level; null for its own default. */
+export function savedThinking(choice: ModelChoice | null): ThinkChoice | null {
+  if (!choice) return null;
+  const saved = readSaved()[keyOf(choice)];
+  if (!saved) return null;
+  const levels = thinkingLevels(choice);
+  // Claude Agent learns its levels from Claude Code after it starts: until then, the saved choice stands.
+  return !levels.length || levels.includes(saved) ? saved : null;
+}
+
+/** Keeps the person's Thinking choice for this model, so it starts there next time (the newest SAVED_MAX models). */
+export function saveThinking(choice: ModelChoice | null, level: ThinkChoice): void {
+  if (!choice) return;
+  try {
+    const saved = readSaved();
+    delete saved[keyOf(choice)];
+    saved[keyOf(choice)] = level;
+    localStorage.setItem(SAVED_KEY, JSON.stringify(Object.fromEntries(Object.entries(saved).slice(-SAVED_MAX))));
+  } catch {
+    // Storage full or blocked: the choice still holds for now.
+  }
+}

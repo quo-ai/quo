@@ -198,6 +198,8 @@ export interface CodeSessionInfo {
   hint?: string;
   /** The branch and how many files have changed, when the project is a git repository. */
   git?: { branch: string | null; changed: number } | null;
+  /** The approval level the session starts at: "ask", or one the person chose to remember for this folder (main keeps it). */
+  autonomy?: Autonomy;
 }
 
 /** One entry in a folder, for the file panel. */
