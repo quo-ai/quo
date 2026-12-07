@@ -4,6 +4,18 @@ Last updated 7 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blo
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Quo Desktop 1.8.11
+
+2026-12-07
+
+### Added
+
+- **Replies at once for Claude Agent** — Your keys → Claude Agent now sets how many replies Claude Agent writes together (2 to 10, six by default): chats answering at the same time, and each helper in Code mode. More takes more memory and more of your plan.
+
+### Fixed
+
+- **"Claude Code is already answering in several chats"** — Claude Agent ran at most three Claude Code processes, and one Code mode reply with its helpers could need five, so replies failed. Now a reply past the limit waits its turn (and says so), and a reply waiting on its helpers is never closed to make room for them.
+
 ## Quo Desktop 1.8.10
 
 2026-12-07
