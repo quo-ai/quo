@@ -8,6 +8,7 @@ import { ClaudeAgentModels } from '../ClaudeAgentModels';
 import { refreshClaudeModels, useClaudeModels } from '../../providers/claudeCatalog';
 import { useClaudeUsage } from '../../providers/claudeUsage';
 import { PlanUsageDetails } from '../chat/PlanUsage';
+import { ClaudeAtOnce } from './ClaudeAtOnce';
 
 interface ClaudeAgentDetailProps {
   selectedKey: string | null;
@@ -96,6 +97,7 @@ export function ClaudeAgentDetail({ selectedKey, onBack, onUse }: ClaudeAgentDet
         </>
       )}
       {ready && status?.checking && <p className="note">Checking which specific versions your plan can use…</p>}
+      {ready && <ClaudeAtOnce />}
     </>
   );
 }

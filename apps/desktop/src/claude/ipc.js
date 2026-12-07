@@ -70,13 +70,16 @@ function setupClaude() {
     };
     owners.set(request.id, sender.id);
     sessions
-      .run(request, partial => send({ id: request.id, type: 'update', content: partial.content, reasoning: partial.reasoning }))
+      .run(request, partial => send({ id: request.id, type: 'update', content: partial.content, reasoning: partial.reasoning }), running => send({ id: request.id, type: 'waiting', running }))
       .then(
         reply => send({ id: request.id, type: 'done', reply }),
         error => send({ id: request.id, type: 'error', code: error.code ?? 'claude_failed', message: error.message }),
       )
       .finally(() => owners.delete(request.id));
   });
+
+  // How many replies may answer at once (Claude Agent settings): only a whole number, checked here; what holds comes back.
+  handle('claude:limits', ({ maxLive }) => ({ maxLive: sessions.setMaxLive(maxLive) }));
 
   handle('claude:abort', ({ id }, event) => {
     if (owners.get(String(id)) === event.sender.id) sessions.abort(String(id));

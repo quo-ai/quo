@@ -129,6 +129,22 @@ test('when every process is answering, the next request waits for one to finish 
   await sessions.closeAll();
 });
 
+test('the person’s limit holds: only a whole number from 1 to 12, and raising it lets a waiting request go', async () => {
+  const { sessions } = setup(content => (textOf(content).startsWith('slow') ? [{ hang: true }] : [{ text: 'done' }]), { maxLive: 1 });
+  for (const bad of [0, -1, 13, 2.5, '4', null, undefined]) assert.equal(sessions.setMaxLive(bad), 1);
+  const waits = [];
+  const first = sessions.run({ id: 'l1', model: 'sonnet', messages: [SYSTEM, user('slow one')], tools: [] }, () => {}).catch(error => error);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const second = sessions.run({ id: 'l2', model: 'sonnet', messages: [SYSTEM, user('quick two')], tools: [] }, () => {}, running => waits.push(running));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(waits, [1]); // told it waits, with how many are answering
+  assert.equal(sessions.setMaxLive(2), 2);
+  assert.equal((await second).content, 'done');
+  sessions.abort('l1');
+  await first;
+  await sessions.closeAll();
+});
+
 test('Stop ends a request that is still waiting for a process', async () => {
   const { sessions } = setup(() => [{ hang: true }], { maxLive: 1 });
   const first = sessions.run({ id: 'w1', model: 'sonnet', messages: [SYSTEM, user('one')], tools: [] }, () => {}).catch(error => error);

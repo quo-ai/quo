@@ -426,7 +426,9 @@ export interface ClaudeModel {
 export type ClaudeEvent =
   | { id: string; type: 'update'; content: string; reasoning: string }
   | { id: string; type: 'done'; reply: ChatReply }
-  | { id: string; type: 'error'; code: string; message: string };
+  | { id: string; type: 'error'; code: string; message: string }
+  /** The reply waits for a Claude Code process: this many are answering (the limit in Claude Agent settings). */
+  | { id: string; type: 'waiting'; running: number };
 
 export interface DesktopClaude {
   status: (options: { check: boolean }) => Promise<NativeResult<ClaudeStatus>>;
@@ -434,6 +436,8 @@ export interface DesktopClaude {
   request: (request: { id: string; model: string; messages: unknown[]; tools?: unknown[]; effort?: ThinkChoice; oneOff?: boolean }) => Promise<NativeResult<unknown>>;
   abort: (id: string) => Promise<NativeResult<unknown>>;
   onEvent: (callback: (event: ClaudeEvent) => void) => () => void;
+  /** How many replies may answer at once; the desktop app checks it and says what holds. Older apps lack it. */
+  setLimits?: (limits: { maxLive: number }) => Promise<NativeResult<{ maxLive: number }>>;
 }
 
 /** The Claude Agent bridge, or null in the browser and in desktop builds from before it. */

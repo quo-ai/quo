@@ -28,6 +28,9 @@ const LIMITS = {
   startMs: 30_000,
 };
 
+/** The most the person can allow (each process takes memory, and every reply draws on their plan). */
+const MAX_LIVE = 12;
+
 const keyOf = (system, tools) => crypto.createHash('sha256').update(JSON.stringify([system, tools])).digest('hex');
 const aborted = () => new ClaudeError('aborted', 'Stopped.');
 
@@ -52,6 +55,15 @@ class ClaudeSessions {
     this.opening = 0; // processes being started, counted against maxLive
   }
 
+  /** How many processes may answer at once (Claude Agent settings): a whole number from 1 to MAX_LIVE. Returns what holds. */
+  setMaxLive(count) {
+    if (Number.isInteger(count) && count >= 1 && count <= MAX_LIVE) {
+      this.limits.maxLive = count;
+      this.wake(); // raised: a waiting request may go now
+    }
+    return this.limits.maxLive;
+  }
+
   /** Wakes requests waiting for a process: one finished answering or closed. */
   wake() {
     for (const waiter of this.queue.splice(0)) waiter.resolve();
@@ -63,7 +75,8 @@ class ClaudeSessions {
   }
 
   /** Answers one request: returns the reply, with its words also passed to `onUpdate` as they come. */
-  async run({ id, model, messages, tools, effort, oneOff = false }, onUpdate) {
+  /** `onWait`: told, with how many are answering, when this request waits for a process (the page says so). */
+  async run({ id, model, messages, tools, effort, oneOff = false }, onUpdate, onWait = () => {}) {
     const system = messages.filter(message => message.role === 'system').map(message => message.content).join('\n\n');
     const rest = messages.filter(message => message.role !== 'system');
     const marks = rest.map(markOf);
@@ -74,14 +87,14 @@ class ClaudeSessions {
       const saved = oneOff ? {} : this.find(this.saved, key, marks);
       if (saved.entry) {
         this.saved.delete(saved.entry);
-        entry = await this.open({ id, key, model, system, tools, resume: saved.entry.sessionId }).catch(error => { if (error?.code === 'aborted') throw error; return null; });
+        entry = await this.open({ id, key, model, system, tools, resume: saved.entry.sessionId, onWait }).catch(error => { if (error?.code === 'aborted') throw error; return null; });
         if (entry) [entry.seen, entry.stopped, plan] = [saved.entry.seen, saved.entry.stopped, saved.plan];
         else this.forget(saved.entry.sessionId);
       }
       if (!entry) {
         plan = null;
         await this.retire(key, marks);
-        entry = await this.open({ id, key, model, system, tools, oneOff });
+        entry = await this.open({ id, key, model, system, tools, oneOff, onWait });
       }
     }
     entry.busy = id;
@@ -149,7 +162,7 @@ class ClaudeSessions {
   }
 
   /** A process for a conversation, once it has started and checked in. `resume` picks up a saved conversation. */
-  async open({ id, key, model, system, tools, oneOff = false, resume }) {
+  async open({ id, key, model, system, tools, oneOff = false, resume, onWait = () => {} }) {
     await (this.swept ??= this.sweep().catch(() => {}));
     if (!oneOff) {
       const live = () => [...this.entries].filter(entry => !entry.oneOff);
@@ -163,6 +176,7 @@ class ClaudeSessions {
         }
         // Every other one is answering: wait for one to finish (Stop ends the wait).
         if (live().some(entry => entry.busy)) {
+          onWait(live().filter(entry => entry.busy).length);
           await this.slot(id);
           continue;
         }
@@ -253,4 +267,4 @@ class ClaudeSessions {
   }
 }
 
-module.exports = { ClaudeSessions, LIMITS };
+module.exports = { ClaudeSessions, LIMITS, MAX_LIVE };

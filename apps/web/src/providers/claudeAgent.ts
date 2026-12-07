@@ -7,6 +7,7 @@ import { ProviderError } from './errors';
 import type { ListedModel } from './listing';
 import type { ProviderInfo } from './registry';
 import type { ChatReply, ChatRequest, Streamed, WireMessage } from './wire';
+import { applyClaudeAtOnce } from './claudeAtOnce';
 
 /**
  * Claude Agent (desktop app only): Claude models through the person's own Claude Code login, using Anthropic's Agent
@@ -106,12 +107,22 @@ type Waiting = { update: (partial: Streamed) => void; done: (reply: ChatReply) =
 const waiting = new Map<string, Waiting>();
 let listening: DesktopClaude | null = null;
 
+/** Said at most once a minute: a reply waits for its turn because Claude Agent is at the limit the person set. */
+let toldWaiting = 0;
+function sayWaiting(running: number) {
+  if (Date.now() - toldWaiting < 60_000) return;
+  toldWaiting = Date.now();
+  toast(`Claude Agent is writing ${running} replies at once, the most you allowed, so this one waits its turn. You can allow more in Your keys → Claude Agent.`);
+}
+
 function listen(bridge: DesktopClaude) {
   if (listening === bridge) return;
   listening = bridge;
+  applyClaudeAtOnce(bridge); // the person's limit, before the first request
   bridge.onEvent((event: ClaudeEvent) => {
     const entry = waiting.get(event.id);
     if (!entry) return;
+    if (event.type === 'waiting') return sayWaiting(event.running);
     if (event.type === 'update') entry.update({ content: event.content, reasoning: event.reasoning });
     else {
       waiting.delete(event.id);

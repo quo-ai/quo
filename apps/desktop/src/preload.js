@@ -86,6 +86,8 @@ contextBridge.exposeInMainWorld('quoDesktop', {
       models: () => invoke('claude:models'),
       request: request => invoke('claude:request', request),
       abort: id => invoke('claude:abort', { id }),
+      // How many replies may answer at once (a number; main checks it).
+      setLimits: limits => invoke('claude:limits', { maxLive: limits?.maxLive }),
       onEvent: callback => subscribe('claude:event', callback),
     },
   }),
