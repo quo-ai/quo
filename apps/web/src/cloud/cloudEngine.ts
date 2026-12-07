@@ -8,6 +8,12 @@ import { addSource, type WebSource } from '../../shared/webSources';
  * so far through onUpdate, like the local engine.
  */
 
+/** A token count from the server, when it is two sane numbers. */
+export function tokensOf(value: unknown): { input: number; output: number } | null {
+  const { input, output } = (value ?? {}) as { input?: unknown; output?: unknown };
+  return Number.isFinite(input) && Number.isFinite(output) && (input as number) >= 0 && (output as number) >= 0 ? { input: input as number, output: output as number } : null;
+}
+
 export interface CloudResult {
   content: string;
   reasoning: string;
@@ -19,6 +25,8 @@ export interface CloudResult {
   web: 'searched' | 'not_needed' | 'limit' | null;
   /** The pages the reply drew on, when it searched. */
   sources: WebSource[];
+  /** OpenRouter's count of the request, when the server passes it on. */
+  usage?: { input: number; output: number } | null;
 }
 
 /** A request's own controller, stopped by the reply's signal: replies in other chats, and side calls, run beside it. */
@@ -53,6 +61,7 @@ export async function generateCloud(
         result.charged = (payload.charged as number | undefined) ?? 0;
         result.balance = (payload.balance as number | null | undefined) ?? null;
         result.freeRemaining = (payload.freeRemaining as number | null | undefined) ?? null;
+        result.usage = tokensOf(payload.tokens);
         result.web = payload.web === 'searched' || payload.web === 'not_needed' || payload.web === 'limit' ? payload.web : null;
         // From the server, which had it from the search provider: checked again here before it is shown.
         if (Array.isArray(payload.sources)) for (const source of payload.sources as { url?: unknown; title?: unknown }[]) addSource(result.sources, source?.url, source?.title);

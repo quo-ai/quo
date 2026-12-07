@@ -244,6 +244,8 @@ export async function handleChat(request: Request): Promise<Response> {
           web: wantsWeb ? (!searchesAllowed ? 'limit' : usage?.searches ? 'searched' : 'not_needed') : null,
           webRemaining: mode === 'free' && wantsWeb ? await freeRemaining(db, webKeys, webLimits).catch(() => null) : null,
           ...(usage?.sources?.length ? { sources: usage.sources } : {}),
+          // OpenRouter's own count of this request, so the app's memory meter (and Code mode's window) can use it.
+          ...(usage && (usage.promptTokens || usage.completionTokens) ? { tokens: { input: usage.promptTokens, output: usage.completionTokens } } : {}),
         });
       }
       clearInterval(keepAlive);

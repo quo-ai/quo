@@ -53,6 +53,8 @@ export interface Message {
   /** The web pages a reply drew on, when the model searched. Kept on this device; not synced. */
   sources?: WebSource[];
   /** Tokens that reply used, when the provider said. Kept on this device; not synced. */
+  /** How many tokens the conversation took after this reply, as the provider counted it (its request and the reply): where the memory meter starts from (context/usage.ts). One request only, so not for Code mode replies. */
+  context?: number;
   usage?: { input: number; output: number };
   /** The exact model that answered (own keys, Claude Agent), as the provider reported it. Kept on this device; not synced. */
   served?: string;

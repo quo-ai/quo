@@ -1,5 +1,6 @@
 import { apiFetch, ApiError } from '../cloud/api';
 import { readEvents } from '../cloud/sse';
+import { tokensOf } from '../cloud/cloudEngine';
 import { deviceInfo } from '../chat/environment';
 import type { ToolServerTool } from '../../shared/agentTools';
 import type { AgentMessage, StepReply } from './types';
@@ -31,6 +32,7 @@ export async function askAgentModel(
       reply.charged = (payload.charged as number | undefined) ?? 0;
       reply.balance = (payload.balance as number | null | undefined) ?? null;
       reply.finish = (payload.finish as string | null | undefined) ?? reply.finish;
+      reply.usage = tokensOf(payload.tokens); // OpenRouter's count, so Code mode's window is measured as with own keys
     } else if (event === 'error') {
       throw new ApiError(502, payload.error as string, payload.message as string);
     }

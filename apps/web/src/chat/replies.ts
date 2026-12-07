@@ -242,7 +242,7 @@ export async function replyInCloud(choice: CloudChoice, thinking: ThinkLevel, { 
   });
   applyUsage(result);
   const steps = searches.finish(result.web === 'searched', result.stopped);
-  update({ content: result.content, reasoning: result.reasoning || undefined, stopped: result.stopped || undefined, charged: result.charged, steps, sources: result.sources.length ? result.sources : undefined }, true);
+  update({ content: result.content, reasoning: result.reasoning || undefined, stopped: result.stopped || undefined, charged: result.charged, steps, sources: result.sources.length ? result.sources : undefined, context: result.usage ? result.usage.input + result.usage.output : undefined }, true);
   return result.web;
 }
 
@@ -260,7 +260,7 @@ export async function replyOwn(choice: OwnChoice, { prior, update, setStatus, si
     update({ content, reasoning, ...(settled ?? named ? { steps: settled ?? named! } : {}) }, false);
   }, { ...options, signal });
   const steps = searches.finish(false, result.stopped);
-  update({ content: result.content, reasoning: result.reasoning || undefined, stopped: result.stopped || undefined, usage: result.usage ?? undefined, served: result.model, steps, sources: result.sources.length ? result.sources : undefined }, true);
+  update({ content: result.content, reasoning: result.reasoning || undefined, stopped: result.stopped || undefined, usage: result.usage ?? undefined, served: result.model, steps, sources: result.sources.length ? result.sources : undefined, context: result.usage ? result.usage.input + result.usage.output : undefined }, true);
 }
 
 export async function replyOffline(choice: LocalChoice, thinking: boolean, { prior, update, setStatus }: ReplyTarget): Promise<void> {

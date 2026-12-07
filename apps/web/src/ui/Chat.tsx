@@ -13,6 +13,7 @@ import { codeSettings } from '../codeSettings';
 import { modelMessages, summarize } from '../chat/summary';
 import { autoSummarize, MIN_MESSAGES, SUMMARIZE_AT } from '../context/settings';
 import { contextUsage, ratio, type ContextMode } from '../context/usage';
+import { fixedTokens } from '../context/fixed';
 import { replyInCloud, replyOffline, replyOwn, replyWithAgent, replyWithWeb, type ReplyTarget } from '../chat/replies';
 import { settleSteps } from '../agent/settle';
 import { makeImages } from '../images/make';
@@ -104,7 +105,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
   // How full the model's memory is: counted live while it works, estimated from the messages otherwise.
   const [live, setLive] = useState<{ tokens: number; exact: boolean } | null>(null);
   const mode: ContextMode = code ? 'code' : web.on && web.how === 'tools' ? 'web' : 'chat';
-  const usage = contextUsage(choice, mode, modelMessages(messages), live);
+  const usage = contextUsage(choice, mode, modelMessages(messages), live, fixedTokens(mode, { where: choice?.kind === 'local' ? 'local' : 'cloud', tools: code?.tools, notesChars: code && codeSettings().useNotes ? code.info.instructions?.text.length ?? 0 : 0 }));
 
   useImperativeHandle(ref, () => ({ focus: () => composer.current?.focus() }), []);
 

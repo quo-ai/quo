@@ -19,7 +19,7 @@ describe('the size of a model’s memory in this chat', () => {
     expect(contextWindow(local, 'chat')).toBe(16384);
     expect(contextWindow(local, 'code')).toBe(32768);
     expect(contextWindow(cloud, 'chat')).toBe(32768);
-    expect(contextWindow(cloud, 'code')).toBeNull();
+    expect(contextWindow(cloud, 'code')).toBe(Math.round(450_000 / 3.5)); // what Code mode on Quo's cloud models keeps (agent/loop.ts)
     expect(contextWindow(own(200_000), 'code')).toBe(200_000);
     expect(contextWindow(own(200_000), 'chat')).toBe(64_000);
     expect(contextWindow(own(8000), 'chat')).toBe(8000);
@@ -42,16 +42,41 @@ describe('how full it is', () => {
     expect(ratio(usage)).toBeCloseTo(usage.used / 32768);
   });
 
-  it('prefers what the model is working with now: the provider’s count as it is, an estimate with the rules added', () => {
-    expect(contextUsage(local, 'code', chat, { tokens: 9000, exact: true })).toMatchObject({ used: 9000, exact: true });
-    expect(contextUsage(local, 'code', chat, { tokens: 9000, exact: false })).toMatchObject({ used: 9000 + FIXED_TOKENS.code, exact: false });
+  it('prefers what the model is working with now: the provider’s count as it is, an estimate with the rules and the words being written added', () => {
+    const writing = [msg('user', 'x'.repeat(3500)), msg('assistant', 'w'.repeat(350))]; // the reply being written
+    expect(contextUsage(local, 'code', writing, { tokens: 9000, exact: true })).toMatchObject({ used: 9000, exact: true });
+    expect(contextUsage(local, 'code', writing, { tokens: 9000, exact: false })).toMatchObject({ used: 9000 + FIXED_TOKENS.code + 100 + 6, exact: false });
     expect(contextUsage(local, 'chat', [], { tokens: 100, exact: false })).not.toBeNull();
+  });
+
+  it('shows what this reply’s work takes while Code mode runs: the count less the rules and the conversation', () => {
+    const history = [msg('user', 'x'.repeat(3500))];
+    const usage = contextUsage(own(200_000), 'code', [...history, msg('assistant', '')], { tokens: 30_000, exact: true }, 5000)!;
+    expect(usage.work).toBe(30_000 - 5000 - conversationTokens(history));
+    expect(contextUsage(own(200_000), 'code', history, null, 5000)!.work).toBe(0);
+  });
+
+  it('starts from the provider’s count of the last reply it counted, as pi and OpenCode do, and estimates only what came after', () => {
+    const counted = [msg('user', 'hi'), msg('assistant', 'hello', { context: 4200, modelId: 'c' }), msg('user', 'x'.repeat(350))];
+    expect(contextUsage(cloud, 'chat', counted, null)).toMatchObject({ used: 4200 + conversationTokens(counted.slice(2)), exact: true });
+    // Not another model's count, not a Code mode reply's (one count doesn't cover its work), and not in Code mode.
+    const other = [msg('user', 'hi'), msg('assistant', 'hello', { context: 4200, modelId: 'someone-else' })];
+    expect(contextUsage(cloud, 'chat', other, null)!.exact).toBe(false);
+    const worked = [msg('user', 'hi'), msg('assistant', 'done', { context: 4200, modelId: 'c', steps: [{ id: 's', tool: 'read_file', title: 'Read a', status: 'done' }] })];
+    expect(contextUsage(cloud, 'chat', worked, null)!.exact).toBe(false);
+    expect(contextUsage(cloud, 'code', counted, null)!.exact).toBe(false);
+  });
+
+  it('counts replies as the model is sent them, with what they note (a stopped reply’s steps, words added while it ran)', () => {
+    const plain = msg('assistant', 'Fixing it.');
+    const stopped = msg('assistant', 'Fixing it.', { stopped: true, steps: [{ id: 's', tool: 'read_file', title: 'Read src/a.ts', status: 'done' }] });
+    expect(conversationTokens([stopped])).toBeGreaterThan(conversationTokens([plain]));
   });
 
   it('counts documents that were attached, and has no percentage without a window', () => {
     const attached = msg('user', 'what is this?', { attachments: [{ id: '1', kind: 'document', name: 'a.txt', text: 'z'.repeat(7000) }, { id: '2', kind: 'image', name: 'p.png', dataUrl: 'data:' }] });
     expect(conversationTokens([attached])).toBeGreaterThan(2800);
-    expect(ratio(contextUsage(cloud, 'code', chat, null)!)).toBeNull();
+    expect(ratio(contextUsage(own(), 'code', chat, null)!)).toBeNull();
   });
 
   it('writes counts short', () => {
@@ -122,5 +147,17 @@ describe('the folder a chat used', () => {
     for (let i = 0; i < 80; i++) rememberChatProject(`filler-${i}`, 'p');
     expect(chatProject('chat-2')).toBeNull();
     expect(chatProject('filler-79')).toBe('p');
+  });
+});
+
+describe('what the rules and tools take', () => {
+  it('is measured from the prompts and tool lists Quo sends, and grows with a project’s notes', async () => {
+    const { fixedTokens } = await import('../fixed');
+    expect(fixedTokens('chat', { where: 'cloud' })).toBeGreaterThan(fixedTokens('chat', { where: 'local' }));
+    const some = fixedTokens('code', { where: 'cloud', tools: ['read_file', 'list_directory'] });
+    const many = fixedTokens('code', { where: 'cloud', tools: ['read_file', 'list_directory', 'edit_file', 'run_command', 'web_search', 'fetch_url'] });
+    expect(many).toBeGreaterThan(some);
+    expect(fixedTokens('code', { where: 'cloud', tools: ['read_file', 'list_directory'], notesChars: 3500 })).toBe(some + 1000);
+    expect(fixedTokens('web', { where: 'cloud' })).toBeGreaterThan(fixedTokens('chat', { where: 'cloud' }));
   });
 });

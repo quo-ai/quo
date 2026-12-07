@@ -245,6 +245,7 @@ describe('tool calls coming back', () => {
       finish: 'tool_calls',
     });
     expect(sent[2].data.finish).toBe('tool_calls');
+    expect(sent[2].data.tokens).toEqual({ input: 1200, output: 60 }); // OpenRouter's count, for the app's memory meter
     expect(sent[2].data.charged).toBeGreaterThan(0);
     const after = (await (await call(token, 'GET', 'me')).json()).credits;
     expect(before - after).toBeCloseTo(sent[2].data.charged, 1);

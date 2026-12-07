@@ -40,7 +40,7 @@ export function ContextMeter({ usage, busy, canSummarize, onSummarize, onNewChat
     };
   }, [open]);
 
-  const conversation = Math.max(0, usage.used - usage.fixed);
+  const conversation = Math.max(0, usage.used - usage.fixed - usage.work);
   const width = (part: number) => `${usage.limit ? Math.min(100, (part / usage.limit) * 100) : 0}%`;
 
   return (
@@ -59,10 +59,11 @@ export function ContextMeter({ usage, busy, canSummarize, onSummarize, onNewChat
             <div className="ctx-bar" aria-hidden="true">
               <span className="fixed" style={{ width: width(usage.fixed) }} />
               <span className={`conv ${level}`} style={{ width: width(conversation) }} />
+              {usage.work > 0 && <span className={`work ${level}`} style={{ width: width(usage.work) }} />}
             </div>
           )}
           <p className="ctx-line">{usage.limit ? `${formatTokens(usage.used)} of ${formatTokens(usage.limit)} tokens (${percent}%)` : `About ${formatTokens(usage.used)} tokens`}, {usage.exact ? 'counted by the provider' : 'estimated'}</p>
-          <p className="ctx-sub"><Facts items={[`Rules and tools ${formatTokens(usage.fixed)}`, `conversation ${formatTokens(conversation)}`]} /></p>
+          <p className="ctx-sub"><Facts items={[`Rules and tools ${formatTokens(usage.fixed)}`, `conversation ${formatTokens(conversation)}`, ...(usage.work > 0 ? [`this reply’s work ${formatTokens(usage.work)}`] : [])]} /></p>
           <p className="note">When it fills, old tool output is dropped, and Quo can summarise the earlier messages so the conversation goes on.</p>
           <div className="ctx-actions">
             <button type="button" className="btn btn-soft press small" disabled={busy || !canSummarize} onClick={() => { setOpen(false); onSummarize(); }}>Summarise earlier messages</button>

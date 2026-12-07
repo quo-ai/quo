@@ -69,6 +69,10 @@
 .ctx-bar .fixed { background: color-mix(in oklab, var(--indigo) 35%, transparent); }
 .ctx-bar .conv { background: var(--indigo); }
 .ctx-bar .conv.high { background: var(--caution); }
+/* This reply's own work (Code mode, while it runs): the same colour, lighter, after the conversation. */
+.ctx-bar .work { background: color-mix(in oklab, var(--indigo) 55%, transparent); }
+.ctx-bar .work.high { background: color-mix(in oklab, var(--caution) 55%, transparent); }
+.ctx-bar .work.full { background: color-mix(in oklab, var(--danger) 55%, transparent); }
 .ctx-bar .conv.full { background: var(--danger); }
 .ctx-line { font-size: var(--t-small); font-weight: var(--w-strong); }
 .ctx-sub { font-size: var(--t-meta); color: var(--ink-3); }
