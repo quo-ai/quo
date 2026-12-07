@@ -43,6 +43,26 @@
 <h1>What’s new in Quo</h1>
 <p class="meta">Last updated 7 December 2026. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>
 <p>Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (<code>desktop-v*</code> tags); the phone app has its own numbers. The format follows <a href="https://keepachangelog.com/en/1.0.0/">Keep a Changelog</a>.</p>
+<h2 id="desktop-1-8-10">Quo Desktop 1.8.10</h2>
+<p class="meta">2026-12-07</p>
+<h3>Added</h3>
+<ul>
+<li><strong>Queued messages</strong> — a message sent while a reply is running waits its turn above the message box (edit it, remove it, or Send now). In Code mode the model reads it as soon as the tools running now finish, inside the same reply; otherwise it goes out when the reply ends. Stop puts queued messages back in the message box.</li>
+<li><strong>Asks before opening a new site</strong> — when a model wants a page whose address no search returned, you didn't write and no page linked to, Quo shows the whole address and asks: Open once, Allow this site, or Don't open. Allowed sites are listed in Models &amp; storage → Web.</li>
+<li><strong>Let models open any web address</strong> — an option in Models &amp; storage → Web, off by default and turned on only after a warning, for no questions at all.</li>
+<li><strong>Search without a key keeps working</strong> — when DuckDuckGo asks for a CAPTCHA, Quo uses Exa's or Parallel's free search instead.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li><strong>A chat opens with its folder</strong> — a chat that worked in a folder starts its Code session when you open it, after a restart too, so the folder isn't chosen again. Taking the folder away forgets it.</li>
+<li><strong>Restarting into an update waits for running work</strong> — the restart prompt appears once nothing is running, and Restart while Quo works offers to wait, restart now, or cancel.</li>
+<li><strong>The memory meter is counted, not guessed</strong> — from the provider's own count of the last reply plus what came after, with Quo's real instructions and tools, and this reply's work while Code mode runs.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li><strong>When Claude Agent can't answer, Quo says why</strong> — a refusal shows Claude's reason with Choose another model; Claude Code going silent ends the turn after 4 minutes; an empty reply from any model becomes a failure to retry instead of a blank.</li>
+<li><strong>Carrying on after a stopped reply</strong> — the model is told the reply was stopped and which steps it took, so it goes on instead of starting again; a reply Quo closed during shows as stopped.</li>
+</ul>
 <h2 id="desktop-1-8-9">Quo Desktop 1.8.9</h2>
 <p class="meta">2026-12-07</p>
 <h3>Fixed</h3>

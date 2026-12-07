@@ -4,6 +4,28 @@ Last updated 7 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blo
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Quo Desktop 1.8.10
+
+2026-12-07
+
+### Added
+
+- **Queued messages** — a message sent while a reply is running waits its turn above the message box (edit it, remove it, or Send now). In Code mode the model reads it as soon as the tools running now finish, inside the same reply; otherwise it goes out when the reply ends. Stop puts queued messages back in the message box.
+- **Asks before opening a new site** — when a model wants a page whose address no search returned, you didn't write and no page linked to, Quo shows the whole address and asks: Open once, Allow this site, or Don't open. Allowed sites are listed in Models & storage → Web.
+- **Let models open any web address** — an option in Models & storage → Web, off by default and turned on only after a warning, for no questions at all.
+- **Search without a key keeps working** — when DuckDuckGo asks for a CAPTCHA, Quo uses Exa's or Parallel's free search instead.
+
+### Changed
+
+- **A chat opens with its folder** — a chat that worked in a folder starts its Code session when you open it, after a restart too, so the folder isn't chosen again. Taking the folder away forgets it.
+- **Restarting into an update waits for running work** — the restart prompt appears once nothing is running, and Restart while Quo works offers to wait, restart now, or cancel.
+- **The memory meter is counted, not guessed** — from the provider's own count of the last reply plus what came after, with Quo's real instructions and tools, and this reply's work while Code mode runs.
+
+### Fixed
+
+- **When Claude Agent can't answer, Quo says why** — a refusal shows Claude's reason with Choose another model; Claude Code going silent ends the turn after 4 minutes; an empty reply from any model becomes a failure to retry instead of a blank.
+- **Carrying on after a stopped reply** — the model is told the reply was stopped and which steps it took, so it goes on instead of starting again; a reply Quo closed during shows as stopped.
+
 ## Quo Desktop 1.8.9
 
 2026-12-07
