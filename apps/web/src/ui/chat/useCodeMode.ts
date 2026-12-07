@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { chatProject, CodeSession, createWorkspace, lastProjectId, pickProject, recentProjects } from '../../agent/session';
+import { chatProject, CodeSession, createWorkspace, forgetChatProject, lastProjectId, pickProject, recentProjects, rememberChatProject } from '../../agent/session';
 import type { CodeSupport } from '../../agent/support';
 import { codeSettings } from '../../codeSettings';
 import { NativeError, type Autonomy, type CodeProject } from '../../native';
@@ -67,6 +67,16 @@ export function useCodeMode({ support, conversationId, modelId }: { support: Cod
       setCode(kept);
     }
   }, [conversationId]);
+
+  // A chat that had a folder opens with it, after a restart too: no picking it again. Once per chat opened (taking the
+  // folder away keeps it away), and when Code mode becomes available for the model.
+  const resumedFor = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!conversationId || !available || resumedFor.current === conversationId) return;
+    if (!chatProject(conversationId) || background.has(conversationId)) return;
+    resumedFor.current = conversationId;
+    void resume(true);
+  }, [conversationId, available]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(end, [modelId]);
   useEffect(() => setCaution(false), [modelId]);
   // A session put aside for its reply (above) isn't ended here; any other is, when another replaces it.
@@ -75,16 +85,26 @@ export function useCodeMode({ support, conversationId, modelId }: { support: Cod
   }, [code]);
 
   /** `confirm`: the model asked for this folder, so the desktop app asks the person in its own window before opening it. */
-  async function start(project: CodeProject, confirm = false): Promise<CodeSession> {
-    code?.end();
+  async function start(project: CodeProject, confirm = false, fresh = false): Promise<CodeSession> {
+    // `fresh`: the chat just changed, and the session in this render is the last chat's (ended, or kept for its reply
+    // in the background by the effect above): never end it from here.
+    if (!fresh) code?.end();
     const settings = codeSettings();
     const session = await CodeSession.start(project, { autoReadOnly: settings.autoReadOnly, compact, creditQuo: settings.creditQuo, allowPush: settings.allowPush, confirm });
     if (settings.startInPlan) await session.setPlan(true);
     setPlan(session.plan);
     setAutonomy(session.autonomy); // "ask", or the level remembered for this folder (desktop agent/levels.js)
     setCode(session);
+    // This chat's folder from now on, whichever way it was chosen, so the chat opens with it again.
+    if (conversationId) rememberChatProject(conversationId, project.id);
     return session;
   }
+
+  /** Takes the folder away from this chat, and forgets it, so it doesn't come back when the chat opens again. */
+  const remove = () => {
+    end();
+    if (conversationId) forgetChatProject(conversationId);
+  };
 
   /** Runs `action` now, or after the person agrees to use this model for Code mode (an offline one that isn't expected to do well). */
   function guarded(action: () => Promise<void>, confirmed = false): Promise<void> {
@@ -136,13 +156,27 @@ export function useCodeMode({ support, conversationId, modelId }: { support: Cod
       }
     });
 
-  /** A chat that worked in a folder before goes back to it, with no question to anyone: the person already chose it here. */
-  async function resume(): Promise<CodeSession | null> {
-    if (code) return code;
-    if (!available || starting || !codeSettings().autoStart || (gate && !gate.allowed)) return null;
+  /**
+   * A chat that worked in a folder before goes back to it, with no question to anyone: the person already chose it here
+   * (whatever the setting for adding a folder by itself says, which is about folders the model picks). Run when the chat
+   * opens, so the folder shows before anything is typed, and again on sending in case that start failed.
+   */
+  async function resume(fresh = false): Promise<CodeSession | null> {
+    // `fresh`: the chat has just changed, so the session in this render belongs to the one before.
+    if (code && !fresh) return code;
+    if (!available || starting || (gate && !gate.allowed)) return null;
+    const chat = conversationId;
     try {
-      const ofThisChat = (await recentProjects()).find(project => project.id === chatProject(conversationId));
-      return ofThisChat ? await start(ofThisChat) : null;
+      const ofThisChat = (await recentProjects()).find(project => project.id === chatProject(chat));
+      if (!ofThisChat || lastConversation.current !== chat) return null;
+      const session = await start(ofThisChat, false, fresh);
+      // Moved to another chat while it started: it isn't that chat's folder.
+      if (lastConversation.current !== chat) {
+        session.end();
+        setCode(current => (current === session ? null : current));
+        return null;
+      }
+      return session;
     } catch {
       return null;
     }
@@ -220,7 +254,7 @@ export function useCodeMode({ support, conversationId, modelId }: { support: Cod
     await action?.();
   }
 
-  return { code, available, unavailableReason: reason ?? null, gate, caution, dismissCaution: () => { afterCaution.current = null; setCaution(false); }, confirmCaution, starting, plan, autonomy, toggle, resume, openProject, changeFolder, switchProject, togglePlan, chooseAutonomy, end };
+  return { code, available, unavailableReason: reason ?? null, gate, caution, dismissCaution: () => { afterCaution.current = null; setCaution(false); }, confirmCaution, starting, plan, autonomy, toggle, resume, openProject, changeFolder, switchProject, togglePlan, chooseAutonomy, end, remove };
 }
 
 export type CodeMode = ReturnType<typeof useCodeMode>;

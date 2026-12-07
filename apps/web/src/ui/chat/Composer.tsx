@@ -242,7 +242,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               onTogglePlan={() => void codeMode.togglePlan()}
               autonomy={codeMode.autonomy}
               onAutonomy={level => void codeMode.chooseAutonomy(level)}
-              onRemove={codeMode.end}
+              onRemove={codeMode.remove}
             />
           )}
           {thinkingLevels.length > 1 && (!code || thinkingInCode(choice)) && <ThinkingMenu levels={thinkingLevels} value={thinking} onChange={onThinking} disabled={busy} local={choice?.kind === 'local'} hints={choice?.kind === 'own' ? choice.model.thinkingHints : undefined} />}

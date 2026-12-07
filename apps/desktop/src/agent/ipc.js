@@ -29,7 +29,7 @@ const { RememberedLevels } = require('./levels');
  */
 
 const MAX_SESSIONS = 4;
-const MAX_PROJECTS = 20;
+const MAX_PROJECTS = 60; // folders the person chose, kept as long as a chat may remember one (web agent/session.ts)
 const DIALOG_DETAIL_CHARS = 3000;
 
 class Projects {

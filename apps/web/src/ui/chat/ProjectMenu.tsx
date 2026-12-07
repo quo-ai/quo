@@ -19,6 +19,14 @@ interface ProjectMenuProps {
  * The project folder, always shown: the one Quo works in (with the branch, if it has one), or "No folder" when it has none.
  * Pick a recent one or another, or take it away from this chat. Adding a folder is what lets Quo read and change code.
  */
+/** The newest few folders, and this chat's own even when it is older (the desktop app keeps more, for chats to come back to). */
+const MENU_PROJECTS = 10;
+function shownProjects(recent: CodeProject[] | null, project: CodeProject | null): CodeProject[] {
+  if (!recent) return project ? [project] : [];
+  const newest = recent.slice(0, MENU_PROJECTS);
+  return project && !newest.some(entry => entry.id === project.id) ? [project, ...newest] : newest;
+}
+
 export function ProjectMenu({ project, info, disabled, starting = false, onPick, onBrowse, onRemove }: ProjectMenuProps) {
   const [open, setOpen] = useState(false);
   const [recent, setRecent] = useState<CodeProject[] | null>(null);
@@ -62,7 +70,7 @@ export function ProjectMenu({ project, info, disabled, starting = false, onPick,
       {open && (
         <div className="menu-up glass thick" role="menu">
           <div className="menu-head">Project folder</div>
-          {(recent ?? (project ? [project] : [])).map(entry => (
+          {shownProjects(recent, project).map(entry => (
             <button key={entry.id} type="button" className="menu-item press" role="menuitemradio" aria-checked={entry.id === project?.id} onClick={() => { setOpen(false); if (entry.id !== project?.id) onPick(entry); }}>
               <span className="grow">
                 <span className="title">{entry.name}</span>

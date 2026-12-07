@@ -35,6 +35,17 @@ export function rememberChatProject(conversationId: string, projectId: string): 
   }
 }
 
+/** The person took the folder away from this chat: it doesn't come back when the chat opens again. */
+export function forgetChatProject(conversationId: string): void {
+  try {
+    const all = JSON.parse(localStorage.getItem(CHATS_KEY) ?? '{}') as Record<string, string>;
+    delete all[conversationId];
+    localStorage.setItem(CHATS_KEY, JSON.stringify(all));
+  } catch {
+    // Private mode: nothing was remembered.
+  }
+}
+
 const remember = (id: string) => {
   try {
     localStorage.setItem(LAST_KEY, id);
