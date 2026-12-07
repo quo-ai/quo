@@ -57,7 +57,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Intel: the universal app builds the same there, and GitHub's Apple-chip runners have been short (a release's
+          # Mac build was cancelled unstarted, "not acquired by Runner ... even after multiple attempts").
+          - os: macos-26-intel
             platform: --mac
             engines: mac-arm64 mac-x64
           - os: windows-latest
