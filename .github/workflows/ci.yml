@@ -5,6 +5,11 @@ on:
     branches: [master]
   pull_request:
 
+# A newer push to the same branch replaces a run still going or waiting (the newest run checks everything since).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # Which jobs this push or pull request needs, from the files it changed (scripts/ci-areas.js): a change to one app
   # skips the others' jobs, unless their tests read it. Hygiene always runs.
@@ -15,6 +20,7 @@ jobs:
       web: ${{ steps.areas.outputs.web }}
       desktop: ${{ steps.areas.outputs.desktop }}
       interop: ${{ steps.areas.outputs.interop }}
+      desktop_os: ${{ steps.areas.outputs.desktop_os }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -116,7 +122,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS only when the desktop app itself changed (scripts/ci-areas.js): its runners are the slowest to start.
+        os: ${{ fromJSON(needs.changes.outputs.desktop_os) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -129,6 +136,17 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
+      # Electron's own download and the engine archives, kept between runs. The engine fetcher uses an archive only when
+      # its SHA-256 matches engine.lock.json, so a kept one is checked like a new download.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            apps/desktop/.engine-cache
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: desktop-downloads-${{ runner.os }}-${{ hashFiles('apps/desktop/engine.lock.json', 'apps/desktop/package-lock.json') }}
+          restore-keys: desktop-downloads-${{ runner.os }}-
       - run: npm ci
       # Electron fetches its own program the first time something loads it. Fetch it once here, so test files that
       # load it at the same moment don't race to unpack it (macOS failed with "File exists").

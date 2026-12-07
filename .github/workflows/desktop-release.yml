@@ -78,6 +78,21 @@ jobs:
             apps/web/package-lock.json
             apps/desktop/package-lock.json
 
+      # Electron, electron-builder's tools and the engine archives, kept between releases. The engine fetcher uses an
+      # archive only when its SHA-256 matches engine.lock.json, so a kept one is checked like a new download.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            apps/desktop/.engine-cache
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: release-downloads-${{ runner.os }}-${{ hashFiles('apps/desktop/engine.lock.json', 'apps/desktop/package-lock.json') }}
+          restore-keys: release-downloads-${{ runner.os }}-
+
       - name: Build the web app
         working-directory: apps/web
         run: |
