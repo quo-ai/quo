@@ -65,10 +65,22 @@ describe('what the server insists on', () => {
     await bad([{ role: 'user', content: 'hi' }, { role: 'tool', tool_call_id: 'nope', content: 'x' }]); // answers nothing
     await bad([{ role: 'user', content: 'hi' }, { role: 'assistant', content: '', tool_calls: [{ id: 'bad id!', function: { name: 'read_file', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'bad id!', content: 'x' }]);
     await bad([{ role: 'user', content: 'hi' }, { role: 'assistant', content: '', tool_calls: [{ id: 'c1', function: { name: 'read file', arguments: '{}' } }] }]);
-    await bad([{ role: 'user', content: 'hi' }, { role: 'assistant', content: '', tool_calls: [{ id: 'c1', function: { name: 'read_file', arguments: 'x'.repeat(60_001) } }] }]);
-    await bad([{ role: 'user', content: 'hi' }, { role: 'assistant', content: '', tool_calls: [{ id: 'c1', function: { name: 'read_file', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'c1', content: 'x'.repeat(80_001) }], 413);
     await bad(Array.from({ length: 601 }, () => ({ role: 'user', content: 'x' })));
     await bad(Array.from({ length: 30 }, () => ({ role: 'user', content: 'x'.repeat(50_000) })), 413);
+  });
+
+  it('takes one long tool call or result (a helper’s full brief, its report): only the session as a whole has a limit', async () => {
+    const token = await signIn('agent-long@example.com');
+    stubUpstream([{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }]);
+    const response = await step(token, {
+      messages: [
+        { role: 'user', content: 'Audit the parent actors' },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'task', arguments: JSON.stringify({ description: 'Audit', prompt: 'p'.repeat(100_000) }) } }] },
+        { role: 'tool', tool_call_id: 'c1', content: 'r'.repeat(200_000) },
+      ],
+    });
+    expect(response.status).toBe(200);
+    await response.text();
   });
 
   it('accepts a real tool conversation, results answering calls', async () => {

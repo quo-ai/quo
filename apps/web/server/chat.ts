@@ -57,8 +57,6 @@ interface ChatRequest {
 }
 
 const MAX_AGENT_CHARS = 1_200_000;
-const MAX_TOOL_RESULT_CHARS = 80_000;
-const MAX_TOOL_ARGS_CHARS = 60_000;
 // Room for the images a chat message can carry (shared/content.ts), under the host's 4.5 MB limit on a request.
 const MAX_REQUEST_BYTES = 3_500_000;
 const ID_PATTERN = /^[A-Za-z0-9_.:-]{1,80}$/;
@@ -370,7 +368,7 @@ function validateAgentMessages(input: unknown): ChatMessage[] {
         for (const raw of message.tool_calls) {
           const call = raw as { id?: unknown; function?: { name?: unknown; arguments?: unknown } };
           const { id, function: fn } = call;
-          if (typeof id !== 'string' || !ID_PATTERN.test(id) || typeof fn?.name !== 'string' || !NAME_PATTERN.test(fn.name) || typeof fn.arguments !== 'string' || fn.arguments.length > MAX_TOOL_ARGS_CHARS) {
+          if (typeof id !== 'string' || !ID_PATTERN.test(id) || typeof fn?.name !== 'string' || !NAME_PATTERN.test(fn.name) || typeof fn.arguments !== 'string') {
             throw new HttpError(400, 'bad_messages', 'A tool call isn’t valid.');
           }
           called.add(id);
@@ -382,7 +380,6 @@ function validateAgentMessages(input: unknown): ChatMessage[] {
     }
     if (message.role === 'tool') {
       if (typeof message.tool_call_id !== 'string' || !called.has(message.tool_call_id)) throw new HttpError(400, 'bad_messages', 'A tool result doesn’t answer a tool call.');
-      if (message.content.length > MAX_TOOL_RESULT_CHARS) throw new HttpError(413, 'too_long', 'A tool result is too long.');
       chars += message.content.length;
       return { role: 'tool', tool_call_id: message.tool_call_id, content: message.content };
     }

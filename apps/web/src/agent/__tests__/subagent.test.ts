@@ -44,17 +44,28 @@ describe('the task tool’s helper', () => {
     answers.forEach(text => expect(text).toMatch(/can only read/));
   });
 
-  it('refuses an empty or huge question, and caps its steps and its report', async () => {
+  it('refuses an empty question, but takes a long brief and gives back the whole report', async () => {
     const h = helper([]);
     expect((await runSubagent({ description: 'x', prompt: '   ' }, h.deps)).ok).toBe(false);
-    expect((await runSubagent({ description: 'x', prompt: 'a'.repeat(4001) }, h.deps)).ok).toBe(false);
     expect(h.seen).toEqual([]);
-    const endless = helper(Array.from({ length: SUBAGENT_STEPS + 5 }, (_, i) => reply({ toolCalls: [call(`c${i}`, 'read_file', { path: `f${i}.js` })], finish: 'tool_calls' })));
+    const briefed = helper([reply({ content: 'Found it.' })]);
+    expect((await runSubagent({ description: 'x', prompt: 'a'.repeat(50_000) }, briefed.deps)).text).toBe('Found it.');
+    expect(briefed.seen[0][0].content).toHaveLength(50_000);
+    const wordy = helper([reply({ content: 'z'.repeat(20_000) })]);
+    expect((await runSubagent({ description: 'x', prompt: 'Look' }, wordy.deps)).text).toHaveLength(20_000);
+  });
+
+  it('stops at the person’s step limit, or its own when none is handed in; with no limit it goes on until done', async () => {
+    const reads = (n: number) => Array.from({ length: n }, (_, i) => reply({ toolCalls: [call(`c${i}`, 'read_file', { path: `f${i}.js` })], finish: 'tool_calls' }));
+    const endless = helper(reads(SUBAGENT_STEPS + 5));
     const limited = await runSubagent({ description: 'x', prompt: 'Look' }, endless.deps);
     expect(endless.seen).toHaveLength(SUBAGENT_STEPS);
-    expect(limited.text).toMatch(/ran out of steps/);
-    const wordy = helper([reply({ content: 'z'.repeat(20_000) })]);
-    expect((await runSubagent({ description: 'x', prompt: 'Look' }, wordy.deps)).text.length).toBeLessThan(6100);
+    expect(limited.text).toMatch(/reached the step limit/);
+    const set = helper(reads(20));
+    await runSubagent({ description: 'x', prompt: 'Look' }, { ...set.deps, maxSteps: 8 });
+    expect(set.seen).toHaveLength(8);
+    const unlimited = helper([...reads(60), reply({ content: 'Read all 60.' })]);
+    expect((await runSubagent({ description: 'x', prompt: 'Look' }, { ...unlimited.deps, maxSteps: Infinity })).text).toBe('Read all 60.');
   });
 
   it('stops when the person stops', async () => {

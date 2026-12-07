@@ -15,11 +15,14 @@ import type { StepReply, ToolResult } from './types';
  */
 
 export const TASK_TOOL = 'task';
+/**
+ * A helper's steps when no limit is handed in (tests, callers without a setting). Code mode hands in the person's own
+ * step limit (Settings → Code mode), so a helper stops where the agent would, and "No limit" means none for it too. Its
+ * prompt and report have no length limit: the window management in agent/loop.ts handles what they add.
+ */
 export const SUBAGENT_STEPS = 15;
 /** A change takes more steps than a question: read, edit, check, fix. */
 export const CHANGE_STEPS = 30;
-const MAX_PROMPT = 4000;
-const MAX_REPORT = 6000;
 
 export interface SubagentDeps {
   /** One request to the model as the helper (read-only role). */
@@ -28,6 +31,10 @@ export interface SubagentDeps {
   runTool: AgentDeps['runTool'];
   signal: AbortSignal;
   contextChars?: number;
+  /** The model's window, when known (agent/loop.ts). */
+  contextTokens?: number;
+  /** The most steps it may take: the person's step limit; Infinity for none. */
+  maxSteps?: number;
   /** Told what the helper's steps cost, so the turn's total includes them. */
   onCost?: (charged: number) => void;
   /** The tools it may use: the reading tools for a looking helper (the default); CHANGE_HELPER_TOOLS of the session's for a changing one. */
@@ -63,12 +70,12 @@ export async function runSubagent(args: Record<string, unknown>, deps: SubagentD
   const allowed = job === 'look' ? READ_ONLY_TOOLS : (deps.tools ?? READ_ONLY_TOOLS).filter(name => CHANGE_HELPER_TOOLS.includes(name));
   const description = clip((typeof args.description === 'string' ? args.description : '').replace(/\s+/g, ' ').trim() || 'investigation', 80);
   if (!prompt) return { ok: false, text: 'task needs a prompt: the full question for the helper.', display: { kind: 'error' } };
-  if (prompt.length > MAX_PROMPT) return { ok: false, text: `That prompt is too long (at most ${MAX_PROMPT} characters). Ask one focused question.`, display: { kind: 'error' } };
 
   const outcome = await inTurn(() => runAgent([{ role: 'user', content: prompt }], {
     signal: deps.signal,
-    maxSteps: job === 'change' ? CHANGE_STEPS : SUBAGENT_STEPS,
+    maxSteps: deps.maxSteps ?? (job === 'change' ? CHANGE_STEPS : SUBAGENT_STEPS),
     contextChars: deps.contextChars,
+    ...(deps.contextTokens ? { contextTokens: deps.contextTokens } : {}),
     askModel: async (messages, onText): Promise<StepReply> => {
       const reply = await deps.askModel(messages, onText);
       if (reply.charged) deps.onCost?.(reply.charged);
@@ -88,6 +95,6 @@ export async function runSubagent(args: Record<string, unknown>, deps: SubagentD
   const changes = countChanges(outcome.steps);
   if (outcome.stopped) return { ok: false, text: 'Stopped by the user.', display: { kind: 'error' } };
   // When it hit its step limit the loop's own words are for a person, not for the agent that asked.
-  const text = clip(outcome.limited ? 'The helper ran out of steps without a report. Ask a narrower question, or look yourself.' : report || 'The helper found nothing to report.', MAX_REPORT);
+  const text = outcome.limited ? 'The helper reached the step limit without a report. Ask a narrower question, look yourself, or ask the user to raise the limit in Settings → Code mode.' : report || 'The helper found nothing to report.';
   return { ok: true, text, display: { kind: 'task', job, description, steps: reads, report: text, done, changes } };
 }

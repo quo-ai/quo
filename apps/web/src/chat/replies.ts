@@ -152,7 +152,8 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       // (none in plan mode), through this session, so its edits and commands are approved as the agent's are.
       const change = args.kind === 'change';
       const tools = change ? CHANGE_HELPER_TOOLS.filter(tool => active.tools.includes(tool)) : READ_ONLY_TOOLS;
-      return runSubagent(args, { askModel: ask({ tools, role: change ? 'worker' : 'explore' }), tools, runTool: (tool, toolArgs) => active.run(tool, toolArgs), signal, contextChars: windowChars, onCost: charged => (helperCost += charged), onProgress: progress });
+      // Helpers keep the person's step limit ("No limit" is none for them too) and the model's window.
+      return runSubagent(args, { askModel: ask({ tools, role: change ? 'worker' : 'explore' }), tools, runTool: (tool, toolArgs) => active.run(tool, toolArgs), signal, contextChars: windowChars, ...(choice.kind === 'own' && choice.model.contextTokens ? { contextTokens: choice.model.contextTokens } : {}), maxSteps: maxSteps || Infinity, onCost: charged => (helperCost += charged), onProgress: progress });
     },
     onUpdate: ({ steps, text, reasoning }) => update({ content: text, reasoning: reasoning || undefined, steps }, false),
     onContext,
