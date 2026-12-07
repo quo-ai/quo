@@ -120,7 +120,7 @@ function listen(bridge: DesktopClaude) {
         noteUsage(event.reply.plan);
         entry.done(event.reply);
       }
-      else entry.fail(new ProviderError(event.code === 'claude_auth' ? 401 : event.code === 'claude_limit' ? 429 : 502, event.code, event.message, CLAUDE_AGENT.id));
+      else entry.fail(new ProviderError(event.code === 'claude_auth' ? 401 : event.code === 'claude_limit' ? 429 : event.code === 'claude_refused' ? 400 : event.code === 'claude_stalled' ? 504 : 502, event.code, event.message, CLAUDE_AGENT.id));
     }
   });
 }

@@ -74,6 +74,19 @@ function limitText(info, now = Date.now()) {
   return `${used ? `You’ve used ${used}% of ${limit}` : `You’re close to ${limit}`}.${resetText(info.resetsAt, now)}`;
 }
 
+/**
+ * Claude declined to answer (Claude Code's model_refusal_no_fallback): said plainly, with Claude's reason and category
+ * when it gives them, and what the person can do. Never a blank reply.
+ */
+function refusalFor(refusal) {
+  const category = typeof refusal?.category === 'string' && /^[\w -]{1,40}$/.test(refusal.category) ? refusal.category : '';
+  const why = String(refusal?.explanation || refusal?.content || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  return new ClaudeError('claude_refused', `Claude declined to answer this${category ? ` (${category})` : ''}.${why ? ` Claude said: ${why}` : ''} Rephrase it with more context, or choose another model.`);
+}
+
+/** Quiet this long from Claude Code (beyond a retry wait it announced) means it stopped answering: the turn ends with that said. */
+const STALL_MS = 240_000;
+
 /** What went wrong, in words the person can act on, with Claude's own words where they help. */
 function problemFor(kind, detail) {
   const said = String(detail ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -83,7 +96,7 @@ function problemFor(kind, detail) {
   return new ClaudeError('claude_failed', said ? `Claude Code couldn’t answer: ${said}` : 'Claude Code couldn’t answer.');
 }
 
-async function readReply(session, { tools, pending, onUpdate, intervalMs = 50 }) {
+async function readReply(session, { tools, pending, onUpdate, intervalMs = 50, stallMs = STALL_MS }) {
   const reply = { content: '', reasoning: '', toolCalls: [], finish: null, usage: null };
   const texts = [];
   let thinking = '';
@@ -94,6 +107,10 @@ async function readReply(session, { tools, pending, onUpdate, intervalMs = 50 })
   let limit = null;
   let model = null;
   let timer = null;
+  let refusal = null; // Claude declined, and no other model answered
+  let fellBack = null; // Claude declined, and another model answered instead
+  let heard = Date.now();
+  let retryWait = 0;
   const show = () => onUpdate({ content: [...texts, partText].filter(Boolean).join('\n\n'), reasoning: thinking + partThinking });
   const soon = () => {
     timer ??= setTimeout(() => {
@@ -103,10 +120,14 @@ async function readReply(session, { tools, pending, onUpdate, intervalMs = 50 })
   };
 
   const emit = message => {
+    heard = Date.now();
     if (message.type === 'system' && message.subtype === 'init' && tools.length && !message.mcp_servers?.some(server => server.name === 'quo' && server.status === 'connected')) {
       throw new ClaudeError('claude_failed', 'Quo’s tools didn’t connect to Claude Code.');
     }
     if (message.type === 'rate_limit_event') limit = message.rate_limit_info ?? null;
+    if (message.type === 'system' && message.subtype === 'api_retry') retryWait = Math.max(0, Math.min(Number(message.retry_delay_ms) || 0, 600_000));
+    if (message.type === 'system' && message.subtype === 'model_refusal_no_fallback') refusal = { category: message.api_refusal_category, explanation: message.api_refusal_explanation, content: message.content };
+    if (message.type === 'system' && message.subtype === 'model_refusal_fallback') fellBack = { from: String(message.original_model ?? ''), to: String(message.fallback_model ?? '') };
     if (message.parent_tool_use_id !== null) return;
     if (message.type === 'stream_event') {
       const event = message.event ?? {};
@@ -143,20 +164,34 @@ async function readReply(session, { tools, pending, onUpdate, intervalMs = 50 })
     }
   };
 
+  // Claude Code gone quiet (a stuck request, a process that hangs): end the turn and say so, never wait for ever.
+  let watchdog = null;
+  const stalled = new Promise((_, reject) => {
+    watchdog = setInterval(() => {
+      if (Date.now() - heard <= stallMs + retryWait) return;
+      void Promise.resolve(session.interrupt?.()).catch(() => {});
+      reject(new ClaudeError('claude_stalled', `Claude Code stopped answering (nothing for ${Math.round(stallMs / 60_000)} minutes). Try again; if it keeps happening, check Claude Code in a terminal.`));
+    }, Math.min(5000, stallMs));
+  });
+  stalled.catch(() => {});
   try {
-    const outcome = await session.readStep(emit, tools);
+    const outcome = await Promise.race([session.readStep(emit, tools), stalled]);
+    if (outcome !== 'tools' && refusal && !texts.length && !reply.toolCalls.length) throw refusalFor(refusal);
     if (outcome !== 'tools' && (outcome.is_error || outcome.subtype !== 'success' || failure)) {
       if (limit?.status === 'rejected') throw new ClaudeError('claude_limit', limitText(limit));
+      if (refusal) throw refusalFor(refusal);
       throw problemFor(failure?.kind, failure?.detail || outcome.result || (outcome.errors ?? []).join(' '));
     }
     reply.finish = outcome === 'tools' ? 'tool_calls' : 'stop';
   } finally {
     clearTimeout(timer);
+    clearInterval(watchdog);
   }
   reply.content = texts.join('\n\n');
   reply.reasoning = thinking;
   reply.usage = usage.input || usage.output ? usage : null;
-  const notice = limitText(limit);
+  // Claude declined and another model answered: said once, beside the plan notice.
+  const notice = [fellBack ? `${fellBack.from || 'The model'} declined this, so ${fellBack.to || 'another model'} answered instead.` : '', limitText(limit)].filter(Boolean).join(' ');
   if (notice) reply.notice = notice;
   if (model) reply.model = model;
   const plan = planOf(limit);
@@ -164,4 +199,4 @@ async function readReply(session, { tools, pending, onUpdate, intervalMs = 50 })
   return reply;
 }
 
-module.exports = { readReply, problemFor, limitText, planOf, ClaudeError, SIGN_IN };
+module.exports = { readReply, problemFor, refusalFor, limitText, planOf, ClaudeError, SIGN_IN, STALL_MS };

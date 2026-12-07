@@ -213,3 +213,44 @@ test('Thinking: Claude Code’s own efforts go through as they are, only where t
   assert.equal(checkRequest({ id: 'request-0001', model: 'opus', messages: [{ role: 'user', content: 'hi' }], effort: 'xhigh' }).effort, 'xhigh');
   assert.throws(() => checkRequest({ id: 'request-0001', model: 'opus', messages: [{ role: 'user', content: 'hi' }], effort: 'ultra' }), error => error.code === 'bad_request');
 });
+
+test('a refusal is said plainly with Claude’s reason, never a blank reply; another model answering is said once', async () => {
+  const { readReply } = require('../../src/claude/turn');
+  const declined = {
+    async readStep(emit) {
+      emit({ type: 'system', subtype: 'model_refusal_no_fallback', original_model: 'claude-opus-5-5', api_refusal_category: 'cyber', api_refusal_explanation: 'This looks like it could help an attack.', content: 'I can’t help with that.' });
+      return { type: 'result', subtype: 'success', is_error: false, result: '' };
+    },
+  };
+  await assert.rejects(readReply(declined, { tools: [], pending: null, onUpdate: () => {} }), error => error.code === 'claude_refused' && /declined to answer this \(cyber\)\. Claude said: This looks like it could help an attack\. Rephrase it/.test(error.message));
+  // A category that isn't a plain word is left out rather than shown.
+  const odd = { async readStep(emit) { emit({ type: 'system', subtype: 'model_refusal_no_fallback', api_refusal_category: '<script>', content: '' }); return { type: 'result', subtype: 'error_during_execution', is_error: true }; } };
+  await assert.rejects(readReply(odd, { tools: [], pending: null, onUpdate: () => {} }), error => error.code === 'claude_refused' && /declined to answer this\. Rephrase/.test(error.message));
+  const fellBack = {
+    async readStep(emit) {
+      emit({ type: 'system', subtype: 'model_refusal_fallback', trigger: 'refusal', direction: 'retry', original_model: 'claude-opus-5-5', fallback_model: 'claude-sonnet-5-5' });
+      emit({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Here is the answer.' }] } });
+      return { type: 'result', subtype: 'success', is_error: false, result: 'Here is the answer.' };
+    },
+  };
+  const reply = await readReply(fellBack, { tools: [], pending: null, onUpdate: () => {} });
+  assert.equal(reply.content, 'Here is the answer.');
+  assert.match(reply.notice, /^claude-opus-5-5 declined this, so claude-sonnet-5-5 answered instead\./);
+});
+
+test('Claude Code going quiet ends the turn with that said, and a retry wait it announced is waited out first', async () => {
+  const { readReply } = require('../../src/claude/turn');
+  let interrupted = 0;
+  const silent = { readStep: () => new Promise(() => {}), interrupt: async () => void interrupted++ };
+  await assert.rejects(readReply(silent, { tools: [], pending: null, onUpdate: () => {}, stallMs: 60 }), error => error.code === 'claude_stalled' && /stopped answering/.test(error.message));
+  assert.equal(interrupted, 1);
+  const retrying = {
+    async readStep(emit) {
+      emit({ type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 5, retry_delay_ms: 150, error_status: 529 });
+      await new Promise(resolve => setTimeout(resolve, 120)); // longer than stallMs, shorter than stallMs + the wait
+      emit({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Back.' }] } });
+      return { type: 'result', subtype: 'success', is_error: false, result: 'Back.' };
+    },
+  };
+  assert.equal((await readReply(retrying, { tools: [], pending: null, onUpdate: () => {}, stallMs: 60 })).content, 'Back.');
+});

@@ -245,6 +245,11 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       } else {
         await replyOffline(choice, thinking === 'deep', target);
       }
+      // A reply with nothing in it (no words, steps or pictures), not stopped by the person: a failure to retry, never a blank.
+      const written = current.messages.find(m => m.id === assistant.id);
+      if (written && !written.content.trim() && !written.steps?.length && !written.images?.length && !written.stopped && !controller.signal.aborted) {
+        throw new ApiError(502, 'empty_reply', 'The model didn’t write anything this time. Try again, or choose another model.');
+      }
       // Images the reply asked for, made one after another (Stop ends them too).
       if (hasImagesToMake(current.messages.find(m => m.id === assistant.id))) {
         setStatus('generating');
