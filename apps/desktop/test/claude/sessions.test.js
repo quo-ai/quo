@@ -110,6 +110,53 @@ test('only a few processes run at once: the oldest idle one is stopped to make r
   await sessions.closeAll();
 });
 
+test('when every process is answering, the next request waits for one to finish instead of failing', async () => {
+  const { sessions, started } = setup(content => (textOf(content).startsWith('slow') ? [{ hang: true }] : [{ text: 'done' }]), { maxLive: 2 });
+  const run = (id, text) => sessions.run({ id, model: 'sonnet', messages: [SYSTEM, user(text)], tools: [] }, () => {});
+  const a = run('a1', 'slow a').catch(error => error);
+  const b = run('b1', 'slow b').catch(error => error);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  let settled = false;
+  const c = run('c1', 'quick c').then(reply => ((settled = true), reply));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(settled, false, 'waits rather than failing');
+  sessions.abort('a1'); // one finishes (here, stopped): its place goes to the request that waited
+  assert.equal((await a).code, 'aborted');
+  assert.equal((await c).content, 'done');
+  assert.ok(started.length <= 3);
+  sessions.abort('b1');
+  await b;
+  await sessions.closeAll();
+});
+
+test('Stop ends a request that is still waiting for a process', async () => {
+  const { sessions } = setup(() => [{ hang: true }], { maxLive: 1 });
+  const first = sessions.run({ id: 'w1', model: 'sonnet', messages: [SYSTEM, user('one')], tools: [] }, () => {}).catch(error => error);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const waiting = sessions.run({ id: 'w2', model: 'sonnet', messages: [SYSTEM, user('two')], tools: [] }, () => {});
+  await new Promise(resolve => setTimeout(resolve, 10));
+  sessions.abort('w2');
+  await assert.rejects(waiting, error => error.code === 'aborted');
+  sessions.abort('w1');
+  await first;
+  await sessions.closeAll();
+});
+
+test('a conversation waiting for its tool results keeps its process while a finished one makes room', async () => {
+  const { sessions, ask, started } = setup(content => (textOf(content).includes('read') ? [{ tool: 'read_file', input: { path: 'a' } }, { text: 'It says hi.' }] : [{ text: 'ok' }]), { maxLive: 2 });
+  const tools = [tool('read_file')];
+  const history = [SYSTEM, user('read a')];
+  const step = await ask(history, tools); // waiting for Quo to run read_file (a helper, say)
+  await ask([SYSTEM, user('plain chat')]); // finished
+  await ask([SYSTEM, user('another chat')]); // needs room: the finished one goes, not the waiting one
+  assert.equal(started[0].ended, false);
+  assert.equal(started[1].ended, true);
+  const done = await ask([...history, echoOf(step), { role: 'tool', tool_call_id: step.toolCalls[0].id, content: 'hi' }], tools);
+  assert.equal(done.content, 'It says hi.');
+  assert.equal(started.length, 3, 'the waiting turn carried on in its own process');
+  await sessions.closeAll();
+});
+
 test('Stop interrupts the turn but keeps the process: the next message carries on there, past Quo’s copy of the cut-off reply', async () => {
   const { sessions, started, log } = setup(content => (textOf(content) === 'go' ? [{ hang: true }] : [{ text: 'ok' }]));
   const id = nextId();
