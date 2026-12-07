@@ -22,7 +22,7 @@ const { windowIcon } = require('./appIcon');
 const { loadTheme, setupTheme, windowBackground } = require('./theme');
 const { setupLinks } = require('./links');
 const { claudeAgentOffered } = require('./claude/release');
-const { movedEnv, removeOtherCopies, runningCopy, stableCopy } = require('./appimage');
+const { movedEnv, removeOtherCopies, runningCopy, stableCopy, relaunchFile, takeRelaunch, RELAUNCH_ENV } = require('./appimage');
 
 const isSmoke = process.argv.includes('--smoke') || process.env.QUO_SMOKE === '1';
 
@@ -220,13 +220,26 @@ let links = null;
 // with its first process (bubblewrap's own PID namespace, say), an exited launch would take the copy with it.
 const moved = !isSmoke && process.platform === 'linux' && process.env.APPIMAGE ? stableCopy() : null;
 if (moved) {
-  const child = require('node:child_process').spawn(moved.execPath, process.argv.slice(1), { env: movedEnv(process.env, moved.root, moved.copy), stdio: 'inherit' });
-  child.on('exit', (code, signal) => app.exit(code ?? (signal ? 1 : 0)));
-  child.on('error', error => {
-    console.error('[appimage]', error.message);
-    app.exit(1);
-  });
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal));
+  // It also starts the new version after an update, for the same reason (appimage.js: relaunchFile).
+  const relaunch = relaunchFile();
+  let current = null;
+  const run = (command, args, env, afterwards) => {
+    current = require('node:child_process').spawn(command, args, { env, stdio: 'inherit' });
+    current.on('exit', (code, signal) => {
+      const next = afterwards ? takeRelaunch(relaunch) : null;
+      // The new version starts with this launch's switches (--no-sandbox, --ozone-platform=…), as Electron's own relaunch
+      // would, but not what it was opened with (a quo:// link is not opened twice).
+      if (next) run(next, process.argv.slice(1).filter(arg => arg.startsWith('--')), process.env, false);
+      else app.exit(code ?? (signal ? 1 : 0));
+    });
+    current.on('error', error => {
+      console.error('[appimage]', error.message);
+      if (afterwards) takeRelaunch(relaunch);
+      app.exit(1);
+    });
+  };
+  run(moved.execPath, process.argv.slice(1), { ...movedEnv(process.env, moved.root, moved.copy), ...(relaunch ? { [RELAUNCH_ENV]: relaunch } : {}) }, Boolean(relaunch));
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => current?.kill(signal));
 } else if (!isSmoke && !app.requestSingleInstanceLock()) {
   app.quit();
 } else {

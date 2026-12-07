@@ -17,6 +17,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { app, BrowserWindow, dialog, shell } = require('electron');
 const { inFlatpak } = require('./flatpak');
+const { requestRelaunch, RELAUNCH_ENV } = require('./appimage');
 
 const DOWNLOAD_PAGE = 'https://quo.computer/#desktop';
 
@@ -75,6 +76,29 @@ async function tellAboutUpdate(info) {
 
 const warn = error => console.warn('[updater]', String(error?.message ?? error).split('\n')[0]);
 
+/**
+ * Installs the downloaded update and restarts into it. Started by Quo's own AppImage launch (main.js), that launch starts
+ * the new version (appimage.js: relaunchFile), so the updater only installs: one it started would end with this process
+ * in a sandbox with its own process space. The note is written as Quo quits, only when the install worked.
+ */
+function restartInto(autoUpdater, { env = process.env, onQuit = listener => app.once('will-quit', listener) } = {}) {
+  if (!env[RELAUNCH_ENV] || !env.APPIMAGE) return autoUpdater.quitAndInstall();
+  let target = env.APPIMAGE;
+  let failed = false;
+  autoUpdater.autoRunAppAfterInstall = false;
+  autoUpdater.once('appimage-filename-updated', renamed => (target = renamed));
+  autoUpdater.once('error', () => (failed = true));
+  onQuit(() => {
+    if (failed) return;
+    try {
+      requestRelaunch(target, env[RELAUNCH_ENV]);
+    } catch (error) {
+      warn(error);
+    }
+  });
+  return autoUpdater.quitAndInstall();
+}
+
 /** Asks to restart into a downloaded update (after a check at start-up; one started in Settings shows a Restart button there). */
 async function askToRestart(info, install) {
   const options = {
@@ -124,7 +148,7 @@ function updateController({ load, version, blocked, tell = tellAboutUpdate, ask 
       });
       autoUpdater.on('update-downloaded', info => {
         state = { state: 'ready', version: info.version };
-        if (!byPerson) ask(info, () => autoUpdater.quitAndInstall()).catch(warn);
+        if (!byPerson) ask(info, () => restartInto(autoUpdater)).catch(warn);
       });
       return autoUpdater;
     })());
@@ -148,7 +172,7 @@ function updateController({ load, version, blocked, tell = tellAboutUpdate, ask 
     },
     /** Restarts into the downloaded update; nothing happens before one is ready. */
     async install() {
-      if (state.state === 'ready') (await wire()).quitAndInstall();
+      if (state.state === 'ready') restartInto(await wire());
       return status();
     },
   };
@@ -189,4 +213,4 @@ function setupUpdates() {
   handle('updates:install', () => updates().install());
 }
 
-module.exports = { initAutoUpdates, setupUpdates, updateController, readUpdateChecks, writeUpdateChecks, hasDeveloperId, toldAbout, rememberTold };
+module.exports = { initAutoUpdates, setupUpdates, updateController, restartInto, readUpdateChecks, writeUpdateChecks, hasDeveloperId, toldAbout, rememberTold };

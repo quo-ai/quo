@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { tempDir } = require('./tempdir');
-const { hasDeveloperId, readUpdateChecks, rememberTold, toldAbout, writeUpdateChecks } = require('../src/updater');
+const { hasDeveloperId, readUpdateChecks, rememberTold, restartInto, toldAbout, writeUpdateChecks } = require('../src/updater');
+const { relaunchFile, takeRelaunch } = require('../src/appimage');
 
 test('update checks are on until the person turns them off, and a damaged setting means on', () => {
   const dir = tempDir('quo-updates-');
@@ -115,4 +116,55 @@ test('a failed check says so, a busy one is not repeated, and Flathub or a devel
     assert.deepEqual(await blocked.controller.check({ person: true }), { state: why, current: '1.8.0' });
     assert.equal(stub.checks, 0);
   }
+});
+
+/** electron-updater's autoUpdater, as far as restarting goes: installing may rename the AppImage, or fail. */
+function installingUpdater({ renameTo = null, fail = false } = {}) {
+  const updater = new EventEmitter();
+  updater.autoRunAppAfterInstall = true;
+  updater.installs = [];
+  updater.quitAndInstall = () => {
+    updater.installs.push({ runsItself: updater.autoRunAppAfterInstall });
+    if (fail) updater.emit('error', new Error('could not move the file'));
+    else if (renameTo) updater.emit('appimage-filename-updated', renameTo);
+  };
+  return updater;
+}
+const posixOnly = { skip: process.platform === 'win32' };
+
+test('under Quo’s own AppImage launch, restarting into an update leaves the launch a note to start it', posixOnly, () => {
+  const dir = tempDir('quo-installed-');
+  const appImage = path.join(dir, 'quo');
+  fs.writeFileSync(appImage, '#!/bin/sh\n', { mode: 0o755 });
+  const note = relaunchFile();
+  const updater = installingUpdater();
+  let quit = null;
+  restartInto(updater, { env: { APPIMAGE: appImage, QUO_RELAUNCH: note }, onQuit: listener => (quit = listener) });
+  assert.deepEqual(updater.installs, [{ runsItself: false }]); // the updater doesn't start one that would end with Quo
+  quit();
+  assert.equal(takeRelaunch(note, appImage), appImage);
+});
+
+test('a renamed update is the one started, and a failed install leaves no note', posixOnly, () => {
+  const dir = tempDir('quo-installed-');
+  const old = path.join(dir, 'Quo-1.8.7.AppImage');
+  const renamed = path.join(dir, 'Quo-1.8.8.AppImage');
+  for (const file of [old, renamed]) fs.writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
+  const note = relaunchFile();
+  let quit = null;
+  restartInto(installingUpdater({ renameTo: renamed }), { env: { APPIMAGE: old, QUO_RELAUNCH: note }, onQuit: listener => (quit = listener) });
+  quit();
+  assert.equal(takeRelaunch(note, old), renamed);
+  const failedNote = relaunchFile();
+  restartInto(installingUpdater({ fail: true }), { env: { APPIMAGE: old, QUO_RELAUNCH: failedNote }, onQuit: listener => (quit = listener) });
+  quit();
+  assert.equal(takeRelaunch(failedNote, old), null);
+});
+
+test('without Quo’s own launch, the updater restarts into the update as it always has', () => {
+  const updater = installingUpdater();
+  let asked = false;
+  restartInto(updater, { env: { APPIMAGE: '/opt/quo/quo' }, onQuit: () => (asked = true) });
+  assert.deepEqual(updater.installs, [{ runsItself: true }]);
+  assert.equal(asked, false);
 });
