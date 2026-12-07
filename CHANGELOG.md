@@ -2,6 +2,16 @@
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Desktop 1.8.9] - 2026-12-07
+
+### Fixed
+- **Restarting into an update works in Linux sandboxes** — where the AppImage runs without FUSE inside a sandbox with its own process space (bubblewrap, for example), Quo closed instead of restarting into the new version. The launch that waits for Quo now starts the new version itself. The update into this release still closes Quo once there; restarts after it work.
+- **The Thinking level is kept** — the level you choose for a model now stays after a restart or a switch to another model; it went back to the default every time.
+- **Steps cut short show as stopped** — a step that was running when a reply ended (Stop, an error, closing Quo) no longer shows as running with a clock counting up, and a step's clock counts from when it really started. A Code mode reply is saved as its steps finish, so closing Quo part way keeps the steps done so far.
+
+### Changed
+- **The approval level can be kept for a folder** — the window that lets Quo ask less now has "Remember for this folder" (ticked), so later sessions in that folder start at your level. Choosing Ask first forgets it.
+
 ## [Desktop 1.8.8] - 2026-12-07
 
 ### Changed
