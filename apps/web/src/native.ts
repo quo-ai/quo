@@ -471,6 +471,10 @@ export interface DesktopWeb {
   configure: (patch: { backend?: string; searxngUrl?: string | null }) => Promise<NativeResult<WebState>>;
   /** Any public address, or only found ones. Turning it on shows a native dialog; the answer comes back in the state. Older apps lack it. */
   openAny?: (on: boolean) => Promise<NativeResult<WebState>>;
+  /** Sites the person allowed in the approval window ("Allow this site"). The page can list them and take them off, never add one. */
+  sites?: () => Promise<NativeResult<string[]>>;
+  /** Takes one site off the list, or all of them (no site). Returns what is left. */
+  forgetSite?: (site?: string) => Promise<NativeResult<string[]>>;
   setKey: (backend: string, key: string) => Promise<NativeResult<WebState>>;
   clearKey: (backend: string) => Promise<NativeResult<WebState>>;
   allow: (sessionId: string, urls: string[]) => Promise<NativeResult<unknown>>;

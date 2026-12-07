@@ -27,7 +27,7 @@ export function OpenAnyAddress({ bridge }: { bridge: DesktopWeb }) {
   return (
     <Toggle
       label="Let models open any web address"
-      detail={on ? 'Any public page. A page could tell a model to send your chat to a website in an address.' : 'Off: only addresses you wrote, a search found, or a page they read links to.'}
+      detail={on ? 'Any public page, without asking. A page could tell a model to send your chat to a website in an address.' : 'Off: Quo asks before opening an address nobody found.'}
       on={on}
       onChange={next => void change(next)}
     />

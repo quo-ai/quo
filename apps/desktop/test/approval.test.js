@@ -65,3 +65,15 @@ describe('a folder the model asked for', () => {
     assert.equal(normalizeChoice(shaped, 'session'), 'deny', 'there is no "for this session" for a folder');
   });
 });
+
+describe('a page on a site nobody found an address for', () => {
+  it('shows the whole address and the site as text, clipped, and nothing else', () => {
+    const long = `https://example.com/p?q=${'x'.repeat(10_000)}`;
+    const shaped = shapeRequest({ kind: 'web', title: 'Open a page on example.com?', rememberLabel: 'Allow example.com', view: { kind: 'web', url: long, site: 'example.com', html: '<b>x</b>' } });
+    assert.deepEqual(Object.keys(shaped.view).sort(), ['kind', 'site', 'url']);
+    assert.equal(shaped.view.url.length, LIMITS.command + 1);
+    assert.equal(normalizeChoice(shaped, 'session'), 'session'); // "Allow this site"
+    assert.equal(normalizeChoice(shaped, 'site'), 'deny'); // only the offered answers
+    assert.equal(shapeRequest({ kind: 'web', title: 'x', view: { kind: 'open', target: 'y' } }), null);
+  });
+});

@@ -167,7 +167,7 @@ class AgentSession {
         case 'open_in_browser': return await this.openTarget(args.target);
         case 'open_repo': return await this.openRepo(args);
         case 'web_search': return ok(await this.needWeb().search(this.webSession, args.query, { count: args.count, maxChars: this.webChars }));
-        case 'fetch_url': return ok(await this.needWeb().read(this.webSession, args.url, { maxChars: this.webChars }));
+        case 'fetch_url': return await this.readPage(args.url);
       }
     } catch (error) {
       if (error instanceof AgentError) return fail(error.code, error.message);
@@ -345,6 +345,24 @@ class AgentSession {
   /** The Code session is over: nothing it started keeps running. */
   close() {
     this.background.close();
+  }
+
+  /**
+   * A web page, as text. An address nobody found is asked about at "ask" and "risky" (it reaches another computer, and
+   * whatever is in the address goes with it), in the approval window, which can also allow its whole site from then on.
+   */
+  async readPage(url) {
+    const approve = async ({ url: address, site }) => {
+      if (!needsAsking(this.autonomy, 'web')) return 'once';
+      const answer = await this.approve({ kind: 'web', title: `Open a page on ${site}?`, project: this.name, detail: address, view: { kind: 'web', url: address, site }, rememberLabel: `Allow ${site}` });
+      return answer === 'session' ? 'site' : answer === 'once' ? 'once' : 'deny';
+    };
+    try {
+      return ok(await this.needWeb().read(this.webSession, url, { maxChars: this.webChars, approve }));
+    } catch (error) {
+      if (error instanceof AgentError && error.code === 'denied') return fail('denied', error.message, { kind: 'fetch', denied: true, url: String(url ?? '').slice(0, 300) });
+      throw error;
+    }
   }
 
   needWeb() {

@@ -54,6 +54,7 @@ export function describeDone(tool: string, args: Args, result: ToolResult): Pick
   const display = result.display ?? {};
   if (display.denied) {
     if (display.kind === 'tool') return { status: 'declined', title: `You declined ${serverTool(tool)}` };
+    if (display.kind === 'fetch') return { status: 'declined', title: `You declined opening a page on ${host(text(display.url))}` };
     return { status: 'declined', title: tool === 'run_command' ? `You declined: ${clip(text(display.command), 60)}${args.background ? ' (background)' : ''}` : tool === 'git_commit' ? 'You declined the commit' : tool === 'git_push' ? 'You declined the push' : tool === 'open_in_browser' ? `You declined opening ${clip(text(display.target), 50)}` : `You declined the change to ${text(display.path)}` };
   }
   if (!result.ok) return { status: 'failed', title: `${verb(tool, args)} didn’t work: ${clip(result.text.split('\n')[0], 110)}` };

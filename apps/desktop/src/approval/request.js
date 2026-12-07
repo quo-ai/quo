@@ -7,7 +7,7 @@
  */
 
 const LIMITS = { title: 200, short: 300, label: 120, diff: 60_000, command: 4000, message: 4000, files: 50, commits: 30 };
-const KINDS = new Set(['edit', 'command', 'commit', 'push', 'read', 'open', 'folder', 'tool']);
+const KINDS = new Set(['edit', 'command', 'commit', 'push', 'read', 'open', 'folder', 'tool', 'web']);
 
 const text = (value, max) => (typeof value === 'string' ? (value.length > max ? `${value.slice(0, max)}…` : value) : '');
 const count = value => (Number.isFinite(value) && value >= 0 ? Math.min(Math.floor(value), 1e9) : 0);
@@ -55,6 +55,9 @@ function shapeRequest(request) {
     shaped.view = { kind: 'open', what: view.what === 'url' ? 'url' : 'file', target: text(view.target, LIMITS.short) };
   } else if (request.kind === 'tool') {
     shaped.view = { kind: 'tool', server: text(view.server, LIMITS.label), tool: text(view.tool, LIMITS.label), args: text(view.args, LIMITS.command) };
+  } else if (request.kind === 'web') {
+    // The whole address, so the person sees everything that would be sent to the site.
+    shaped.view = { kind: 'web', url: text(view.url, LIMITS.command), site: text(view.site, LIMITS.label) };
   } else {
     shaped.view = { kind: 'read', folder: text(view.folder, LIMITS.short) };
   }

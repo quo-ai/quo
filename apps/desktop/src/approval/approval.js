@@ -14,6 +14,7 @@ const ICONS = {
   folder: ['M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z', 'M12 10v6', 'M9 13h6'],
   open: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
   tool: ['M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9l-3.8 3.8Z'],
+  web: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'M2 12h20', 'M12 2a15 15 0 0 1 0 20', 'M12 2a15 15 0 0 0 0 20'],
 };
 
 function el(tag, className, text) {
@@ -121,6 +122,12 @@ function body(request) {
     box.appendChild(chips);
     if (view.args && view.args !== '{}') box.appendChild(el('pre', 'cmd', view.args));
     box.appendChild(el('p', 'note', 'A tool server you added does this on your computer, and Quo can’t see what it changes. What it returns goes to the model. Allow it only if you expect it.'));
+  } else if (view.kind === 'web') {
+    const chips = el('div', 'chips');
+    chips.appendChild(el('span', 'chip', view.site));
+    box.appendChild(chips);
+    box.appendChild(el('pre', 'cmd', view.url));
+    box.appendChild(el('p', 'note', 'No search found this address, you didn’t write it, and no page Quo read links to it. Everything in it goes to the site: check that it holds nothing from your chat or files you wouldn’t send there.'));
   }
   return box;
 }
@@ -141,17 +148,17 @@ function show(request) {
 
   const foot = el('div', 'foot');
   foot.appendChild(el('span', 'hint', 'Esc to decline'));
-  const deny = el('button', '', request.kind === 'command' ? 'Don’t run' : request.kind === 'commit' ? 'Don’t commit' : request.kind === 'push' ? 'Don’t push' : request.kind === 'open' ? 'Don’t open' : request.kind === 'folder' ? 'Not now' : 'Don’t allow');
+  const deny = el('button', '', request.kind === 'command' ? 'Don’t run' : request.kind === 'commit' ? 'Don’t commit' : request.kind === 'push' ? 'Don’t push' : request.kind === 'open' || request.kind === 'web' ? 'Don’t open' : request.kind === 'folder' ? 'Not now' : 'Don’t allow');
   deny.type = 'button';
   deny.addEventListener('click', () => window.quoApproval.answer('deny'));
   foot.appendChild(deny);
   if (request.rememberLabel) {
-    const remember = el('button', '', 'Allow for this session');
+    const remember = el('button', '', request.kind === 'web' ? 'Allow this site' : 'Allow for this session');
     remember.type = 'button';
     remember.addEventListener('click', () => window.quoApproval.answer('session'));
     foot.appendChild(remember);
   }
-  const allow = el('button', 'primary', request.kind === 'command' ? 'Run it' : request.kind === 'commit' ? 'Commit' : request.kind === 'push' ? 'Push' : request.kind === 'open' ? 'Open' : request.kind === 'folder' ? (request.view.mode === 'new' ? 'Make the folder' : 'Work here') : 'Allow');
+  const allow = el('button', 'primary', request.kind === 'command' ? 'Run it' : request.kind === 'commit' ? 'Commit' : request.kind === 'push' ? 'Push' : request.kind === 'open' ? 'Open' : request.kind === 'web' ? 'Open once' : request.kind === 'folder' ? (request.view.mode === 'new' ? 'Make the folder' : 'Work here') : 'Allow');
   allow.type = 'button';
   allow.addEventListener('click', () => window.quoApproval.answer('once'));
   foot.appendChild(allow);

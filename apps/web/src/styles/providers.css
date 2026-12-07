@@ -41,6 +41,12 @@
 .code-caution p svg { flex: none; margin-top: 2px; color: var(--indigo); }
 .code-caution strong { color: var(--ink); }
 .code-caution-actions { display: flex; gap: 8px; justify-content: flex-end; }
+/* Sites allowed in the approval window (Models & storage → Web): one row each, taken off with ×. */
+.allowed-sites { display: grid; gap: 6px; margin: 14px 0 6px; }
+.allowed-sites ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.allowed-sites li { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 4px 0 12px; border-radius: var(--r-inner); background: var(--sheet-2); font-size: var(--t-small); }
+.allowed-sites li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.allowed-sites .btn-link { justify-self: start; }
 .svc-row { display: flex; align-items: center; gap: 6px; }
 .svc-row .menu-item { flex: 1; min-width: 0; }
 .svc-radio { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--ink-3); background: transparent; cursor: pointer; padding: 0; }

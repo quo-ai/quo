@@ -9,6 +9,8 @@ const { WebError } = require('./errors');
 const { renderPage } = require('./render');
 const { BACKENDS } = require('./search');
 const { WebService } = require('./service');
+const { AllowedSites } = require('./sites');
+const { askInApp } = require('../approval/window');
 
 /**
  * Connects the web app to web search and page reading, from the app's own pages only. A search key can be saved or
@@ -31,15 +33,42 @@ const OPEN_ANY_DIALOG = {
 const COMPACT_CHARS = 5000;
 const FULL_CHARS = 14_000;
 
+/**
+ * Asks whether a chat may open a page on a site nobody found an address for (service.js): Quo's approval window, or the
+ * plain system dialog when it can't be shown. Never the page.
+ */
+async function askAboutSite(window, { url, site }) {
+  const request = { kind: 'web', title: `Open a page on ${site}?`, project: '', detail: url, view: { kind: 'web', url, site }, rememberLabel: `Allow ${site}` };
+  let answer;
+  try {
+    answer = await askInApp(window, request);
+  } catch {
+    const result = await dialog.showMessageBox(window ?? undefined, {
+      type: 'question',
+      title: 'Quo',
+      message: request.title,
+      detail: `${url.slice(0, 2000)}\n\nNo search found this address, you didn’t write it, and no page Quo read links to it. Everything in it goes to the site.`,
+      buttons: ['Open once', 'Allow this site', 'Don’t open'],
+      defaultId: 2, // Enter means no.
+      cancelId: 2,
+      noLink: true,
+    }).catch(() => ({ response: 2 }));
+    answer = ['once', 'session', 'deny'][result.response] ?? 'deny';
+  }
+  return answer === 'session' ? 'site' : answer === 'once' ? 'once' : 'deny';
+}
+
 function setupWeb({ keys }) {
   const config = new WebConfig(path.join(app.getPath('userData'), 'web-search.json'));
-  const service = new WebService({ keys, config, render: renderPage });
+  // Sites the person allowed in the approval window: main adds them; the page may only list them and take them off.
+  const sites = new AllowedSites(path.join(app.getPath('userData'), 'web-sites.json'));
+  const service = new WebService({ keys, config, sites, render: renderPage });
 
   const handle = (channel, task) =>
     ipcMain.handle(channel, async (event, payload) => {
       if (!trusted(event)) return { error: { code: 'untrusted', message: 'Not allowed.' } };
       try {
-        return { ok: await task(payload ?? {}) };
+        return { ok: await task(payload ?? {}, event) };
       } catch (error) {
         if (error instanceof AgentError) return { error: { code: error.code, message: error.message } };
         console.warn(`[${channel}]`, error?.message);
@@ -87,7 +116,12 @@ function setupWeb({ keys }) {
     service.sessions.allow(sessionId, (Array.isArray(urls) ? urls : []).slice(0, 20).filter(url => typeof url === 'string' && /^https?:\/\//i.test(url) && url.length < 2000));
   });
   handle('web:search', ({ sessionId, query, count, compact }) => service.search(sessionId, query, { count, maxChars: compact ? COMPACT_CHARS : FULL_CHARS }));
-  handle('web:read', ({ sessionId, url, compact }) => service.read(sessionId, url, { maxChars: compact ? COMPACT_CHARS : FULL_CHARS }));
+  handle('web:read', ({ sessionId, url, compact }, event) => service.read(sessionId, url, { maxChars: compact ? COMPACT_CHARS : FULL_CHARS, approve: about => askAboutSite(BrowserWindow.fromWebContents(event.sender) ?? undefined, about) }));
+  handle('web:sites', () => sites.list());
+  handle('web:forget-site', ({ site }) => {
+    sites.remove(typeof site === 'string' ? site : undefined);
+    return sites.list();
+  });
   return service;
 }
 

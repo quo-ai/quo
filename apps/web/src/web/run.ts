@@ -28,6 +28,8 @@ export async function runWebTool(sessionId: string, name: string, args: Record<s
     }
     return { ok: false, text: `There’s no tool called ${name}.`, display: { kind: 'error' } };
   } catch (error) {
+    // The person said no in the approval window: their choice, shown as declined, not the model failing.
+    if (error instanceof NativeError && error.code === 'denied') return { ok: false, text: error.message, display: { kind: 'fetch', denied: true, url: String(args.url ?? '').slice(0, 300) } };
     return { ok: false, text: error instanceof NativeError ? error.message : 'That didn’t work.', display: { kind: 'error' } };
   }
 }

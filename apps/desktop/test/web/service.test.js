@@ -8,6 +8,7 @@ const { KeyStore } = require('../../src/providers/keystore');
 const { AgentSession, PLAN_TOOLS, TOOL_NAMES } = require('../../src/agent/session');
 const { WebConfig } = require('../../src/web/config');
 const { WebService } = require('../../src/web/service');
+const { AllowedSites } = require('../../src/web/sites');
 const { fakeSafeStorage, temp } = require('../providers/helpers');
 
 const rejects = (promise, code) => assert.rejects(promise, error => error.code === code, `expected ${code}`);
@@ -24,6 +25,61 @@ function service({ render, fetchFn } = {}) {
   return new WebService({ keys, config: new WebConfig(path.join(dir, 'web.json')), render, allowPrivate: true, fetchFn: fetchFn ?? (async () => new Response('<html></html>')) });
 }
 const article = body => `<html><head><title>Doc</title></head><body><article><h1>Doc</h1><p>${'Words about things. '.repeat(40)}${body}</p></article></body></html>`;
+
+describe('an address nobody found, with the person asked', () => {
+  const withSites = () => {
+    const web = service();
+    web.sites = new AllowedSites(path.join(temp(), 'web-sites.json'));
+    return web;
+  };
+
+  it('opens once, or allows the whole site from then on, and says no for good when the person does', async () => {
+    const s = await site({ '/a': article('page a'), '/b': article('page b') });
+    try {
+      const host = new URL(s.url).host;
+      const asked = [];
+      const web = withSites();
+      const answer = reply => async about => (asked.push(about), reply);
+      assert.match((await web.read('chat-q', `${s.url}/a`, { approve: answer('once') })).text, /page a/);
+      assert.deepEqual(asked, [{ url: `${s.url}/a`, site: host }]);
+      assert.equal(web.sites.has(host), false); // once is once
+      await assert.rejects(web.read('chat-q', `${s.url}/b`, { approve: answer('deny') }), error => error.code === 'denied' && /Don’t try it again/.test(error.message));
+      assert.match((await web.read('chat-q', `${s.url}/b`, { approve: answer('site') })).text, /page b/);
+      assert.equal(web.sites.has(host), true);
+      asked.length = 0;
+      assert.match((await web.read('chat-q', `${s.url}/a?page=2`, { approve: answer('deny') })).text, /^Page: .*\/a\?page=2/);
+      assert.deepEqual(asked, []); // an allowed site isn't asked about again
+      await rejects(web.read('chat-q', 'https://other.example/x'), 'not_allowed'); // nobody to ask: refused as before
+    } finally { s.close(); }
+  });
+
+  it('never asks about an address carrying a key, and never asks when any address is allowed', async () => {
+    const s = await site({ '/x': article('x') });
+    try {
+      let asked = 0;
+      const approve = async () => (asked++, 'once');
+      const web = withSites();
+      const token = 'gh' + 'p_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
+      await rejects(web.read('chat-q', `${s.url}/x?t=${token}`, { approve }), 'not_allowed');
+      assert.equal(asked, 0);
+      await web.config.setOpenAny(true);
+      await web.read('chat-q', `${s.url}/x`, { approve });
+      assert.equal(asked, 0);
+    } finally { s.close(); }
+  });
+
+  it('asks one question at a time, so pages read together on one site ask once when the site is allowed', async () => {
+    const s = await site({ '/1': article('one'), '/2': article('two') });
+    try {
+      let asked = 0;
+      const web = withSites();
+      const approve = async () => { asked++; await new Promise(resolve => setTimeout(resolve, 20)); return 'site'; };
+      const pages = await Promise.all([web.read('chat-q', `${s.url}/1`, { approve }), web.read('chat-q', `${s.url}/2`, { approve })]);
+      assert.equal(asked, 1);
+      assert.match(pages[1].text, /two/);
+    } finally { s.close(); }
+  });
+});
 
 describe('when the person lets models open any public address', () => {
   it('is off until main turns it on: the page’s own settings call can’t, nor a tampered file', async () => {
@@ -137,7 +193,32 @@ describe('web tools in Code mode', () => {
     agent.setMode('plan');
     assert.deepEqual(await agent.callTool('web_search', { query: 'q', count: 3 }), { ok: true, text: 'results', display: { kind: 'web_search' } });
     assert.equal((await agent.callTool('fetch_url', { url: 'https://example.com/' })).text, 'page');
-    assert.deepEqual(calls, [['search', 'code1', 'q', { count: 3, maxChars: 14000 }], ['read', 'code1', 'https://example.com/', { maxChars: 14000 }]]);
+    assert.deepEqual(calls[0], ['search', 'code1', 'q', { count: 3, maxChars: 14000 }]);
+    assert.deepEqual(calls[1].slice(0, 3), ['read', 'code1', 'https://example.com/']);
+    assert.equal(calls[1][3].maxChars, 14000);
+    assert.equal(typeof calls[1][3].approve, 'function'); // asked only for an address nobody found (the service decides)
+  });
+
+  it('ask about a site nobody found an address for at "ask" and "risky", not at "all", and pass a no on as declined', async () => {
+    const requests = [];
+    let reply = 'deny';
+    const web = { read: async (_session, url, { approve }) => { const answer = await approve({ url, site: 'example.com' }); if (answer === 'deny') { const { WebError } = require('../../src/web/errors'); throw new WebError('denied', 'The user didn’t allow opening a page on example.com.'); } return { text: `page (${answer})`, display: { kind: 'fetch' } }; } };
+    const agent = session(web);
+    agent.approve = async request => (requests.push(request), reply);
+    const declined = await agent.callTool('fetch_url', { url: 'https://example.com/x' });
+    assert.deepEqual(declined.display, { kind: 'fetch', denied: true, url: 'https://example.com/x' });
+    assert.equal(requests[0].kind, 'web');
+    assert.deepEqual(requests[0].view, { kind: 'web', url: 'https://example.com/x', site: 'example.com' });
+    assert.equal(requests[0].rememberLabel, 'Allow example.com');
+    reply = 'session';
+    assert.equal((await agent.callTool('fetch_url', { url: 'https://example.com/y' })).text, 'page (site)');
+    agent.setAutonomy('risky');
+    reply = 'once';
+    assert.equal((await agent.callTool('fetch_url', { url: 'https://example.com/z' })).text, 'page (once)');
+    assert.equal(requests.length, 3);
+    agent.setAutonomy('all');
+    assert.equal((await agent.callTool('fetch_url', { url: 'https://example.com/w' })).text, 'page (once)');
+    assert.equal(requests.length, 3); // "Don't ask" doesn't ask
   });
 
   it('are kept short for a small memory, and fail in words with no web service', async () => {
