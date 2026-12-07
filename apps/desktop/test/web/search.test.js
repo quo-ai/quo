@@ -128,6 +128,6 @@ describe('choosing a service', () => {
     assert.equal((await config.set({ searxngUrl: 'https://s.example.com/' })).searxngUrl, 'https://s.example.com');
     assert.equal((await config.set({ searxngUrl: '' })).searxngUrl, null);
     fs.writeFileSync(config.file, '{broken');
-    assert.deepEqual(await config.get(), { backend: 'auto', searxngUrl: null });
+    assert.deepEqual(await config.get(), { backend: 'auto', searxngUrl: null, openAny: false }); // a damaged file keeps the limit
   });
 });

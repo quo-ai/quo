@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const { app, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const { AgentError } = require('../agent/safety');
 const { trusted } = require('../trust');
 const { WebConfig } = require('./config');
@@ -15,6 +15,18 @@ const { WebService } = require('./service');
  * cleared but never read back (it lives in the same encrypted store as the provider keys). The service decides which
  * addresses may be opened (sessions.js); this only passes requests in and answers out.
  */
+
+/** What the person is told before models may open any address (web:open-any). */
+const OPEN_ANY_DIALOG = {
+  type: 'warning',
+  title: 'Quo',
+  message: 'Let models open any public web address?',
+  detail: 'Models can then read any public page, not only ones a search found, you wrote, or a page they read links to.\n\nA page can hold instructions written for the model. With this on, a model that follows them could send parts of your chat or your files to a website, inside an address it opens.\n\nQuo still opens only public addresses, sends no cookies or logins, and refuses addresses with keys or passwords in them. You can turn it off at any time.',
+  buttons: ['Open any address', 'Keep the limit'],
+  defaultId: 1, // Enter keeps the limit.
+  cancelId: 1,
+  noLink: true,
+};
 
 const COMPACT_CHARS = 5000;
 const FULL_CHARS = 14_000;
@@ -41,6 +53,23 @@ function setupWeb({ keys }) {
   };
 
   handle('web:state', () => service.state());
+  // Any public address, or only found ones (sessions.js). Back to found ones at once; any address only after the person
+  // agrees in a window the page can't draw or click.
+  ipcMain.handle('web:open-any', async (event, payload) => {
+    if (!trusted(event)) return { error: { code: 'untrusted', message: 'Not allowed.' } };
+    try {
+      if (payload?.on === true) {
+        const window = BrowserWindow.fromWebContents(event.sender) ?? undefined;
+        const choice = await dialog.showMessageBox(window, OPEN_ANY_DIALOG).catch(() => ({ response: 1 }));
+        if (choice.response !== 0) return { ok: await service.state() };
+      }
+      await config.setOpenAny(payload?.on === true);
+      return { ok: await service.state() };
+    } catch (error) {
+      console.warn('[web:open-any]', error?.message);
+      return { error: { code: 'failed', message: 'Something went wrong.' } };
+    }
+  });
   handle('web:configure', async patch => {
     await config.set({ backend: patch.backend, searxngUrl: patch.searxngUrl });
     return service.state();

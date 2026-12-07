@@ -25,6 +25,45 @@ function service({ render, fetchFn } = {}) {
 }
 const article = body => `<html><head><title>Doc</title></head><body><article><h1>Doc</h1><p>${'Words about things. '.repeat(40)}${body}</p></article></body></html>`;
 
+describe('when the person lets models open any public address', () => {
+  it('is off until main turns it on: the page’s own settings call can’t, nor a tampered file', async () => {
+    const web = service();
+    await web.config.set({ backend: 'auto', openAny: true });
+    assert.equal((await web.config.get()).openAny, false);
+    assert.equal((await web.state()).openAny, false);
+    const fs = require('node:fs');
+    fs.writeFileSync(web.config.file, JSON.stringify({ backend: 'auto', openAny: 'yes' }));
+    assert.equal((await web.config.get()).openAny, false);
+  });
+
+  it('opens an address nobody found, keeps every other guard, and never one carrying a key', async () => {
+    const s = await site({ '/any': article('anywhere') });
+    try {
+      const web = service();
+      await rejects(web.read('chat-o', `${s.url}/any`), 'not_allowed');
+      await web.config.setOpenAny(true);
+      assert.equal((await web.state()).openAny, true);
+      assert.match((await web.read('chat-o', `${s.url}/any`)).text, /anywhere/);
+      // A token in the address would be sent to that site: refused, whatever the path or the parameter's name.
+      const token = 'gh' + 'p_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
+      await rejects(web.read('chat-o', `${s.url}/any?q=${token}`), 'not_allowed');
+      await rejects(web.read('chat-o', `${s.url}/${token}/page`), 'not_allowed');
+      // The settings call the page makes leaves it on; turning it off brings the limit back at once.
+      await web.config.set({ backend: 'auto' });
+      assert.equal((await web.config.get()).openAny, true);
+      await web.config.setOpenAny(false);
+      await rejects(web.read('chat-o', `${s.url}/any`), 'not_allowed');
+    } finally { s.close(); }
+    // Still only public addresses: this computer, the local network and cloud metadata stay blocked.
+    const strict = new WebService({ keys: service().keys, config: service().config });
+    await strict.config.setOpenAny(true);
+    await rejects(strict.read('chat-o', 'http://169.254.169.254/latest/meta-data/'), 'blocked');
+    await rejects(strict.read('chat-o', 'http://127.0.0.1:9/'), 'blocked');
+    await rejects(strict.read('chat-o', 'http://192.168.1.1/'), 'blocked');
+    await rejects(strict.read('chat-o', 'file:///etc/passwd'), 'bad_url'); // not the web at all
+  });
+});
+
 describe('opening pages', () => {
   it('opens only what the conversation was given, as written', async () => {
     const s = await site({ '/a': article('<a href="/b">next page</a>'), '/b': article('second'), '/c': article('secret') });

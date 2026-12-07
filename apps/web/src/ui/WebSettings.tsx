@@ -1,6 +1,7 @@
 import { webBridge } from '../native';
 import { setWebSettings, useWebSettings } from '../web/settings';
 import { Toggle } from './Toggle';
+import { OpenAnyAddress } from './web/OpenAnyAddress';
 import { SearchServices } from './web/SearchServices';
 
 /** Whether models may search the web, and (desktop app) with which search service. */
@@ -10,12 +11,13 @@ export function WebSettings() {
   return (
     <>
       <p className="note keys-intro">
-        Models search when a question needs it. They only open addresses you wrote, a search found, or a page they read links to.
+        Models search when a question needs it. Unless you let them open any address, they only open addresses you wrote, a search found, or a page they read links to.
       </p>
       <div className="toggle-list">
         <Toggle label="Let cloud models search the web" detail="Quo’s cloud models and your own keys. Off by itself when you’re offline." on={settings.online} onChange={online => setWebSettings({ online })} />
         {/* Offline models search only through the desktop app's web service. */}
         {bridge && <Toggle label="Let offline models search the web" detail="Off keeps an offline chat fully offline." on={settings.offline} onChange={offline => setWebSettings({ offline })} />}
+        {bridge && <OpenAnyAddress bridge={bridge} />}
       </div>
       {bridge && <SearchServices bridge={bridge} />}
     </>

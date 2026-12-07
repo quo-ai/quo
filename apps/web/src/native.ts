@@ -454,6 +454,8 @@ export interface WebBackendState {
 export interface WebState {
   backend: string;
   searxngUrl: string | null;
+  /** Models may open any public address, not only found ones (set only in a native dialog). Older apps lack it. */
+  openAny?: boolean;
   /** Keys are kept encrypted by the system (otherwise only until Quo quits). */
   secure: boolean;
   backends: WebBackendState[];
@@ -467,6 +469,8 @@ export interface WebToolResult {
 export interface DesktopWeb {
   state: () => Promise<NativeResult<WebState>>;
   configure: (patch: { backend?: string; searxngUrl?: string | null }) => Promise<NativeResult<WebState>>;
+  /** Any public address, or only found ones. Turning it on shows a native dialog; the answer comes back in the state. Older apps lack it. */
+  openAny?: (on: boolean) => Promise<NativeResult<WebState>>;
   setKey: (backend: string, key: string) => Promise<NativeResult<WebState>>;
   clearKey: (backend: string) => Promise<NativeResult<WebState>>;
   allow: (sessionId: string, urls: string[]) => Promise<NativeResult<unknown>>;

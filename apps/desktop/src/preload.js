@@ -93,6 +93,8 @@ contextBridge.exposeInMainWorld('quoDesktop', {
   web: {
     state: () => invoke('web:state'),
     configure: patch => invoke('web:configure', patch),
+    // Any public address or only found ones: main asks in a native dialog before allowing any.
+    openAny: on => invoke('web:open-any', { on: on === true }),
     setKey: (backend, key) => invoke('web:set-key', { backend, key }),
     clearKey: backend => invoke('web:clear-key', { backend }),
     allow: (sessionId, urls) => invoke('web:allow', { sessionId, urls }),

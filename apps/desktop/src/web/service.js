@@ -89,7 +89,12 @@ class WebService {
     const url = String(rawUrl ?? '').trim();
     if (!url) throw new WebError('bad_args', 'fetch_url needs a url.');
     if (!this.sessions.allows(sessionId, url)) {
-      throw new WebError('not_allowed', `Quo only opens addresses that came from a web search, from the user’s message, or from a page it has already read, exactly as written. ${normalizeUrl(url).slice(0, 200)} isn’t one of them: search for it instead.`);
+      // An address that wasn't found: only when the person let models open any public address (config.js), and never
+      // one carrying what looks like a key or password, which would be sending it to that site.
+      if (!(await this.config.get()).openAny) {
+        throw new WebError('not_allowed', `Quo only opens addresses that came from a web search, from the user’s message, or from a page it has already read, exactly as written. ${normalizeUrl(url).slice(0, 200)} isn’t one of them: search for it instead.`);
+      }
+      if (redactSecrets(url) !== url) throw new WebError('not_allowed', 'That address has what looks like a key or password in it, so Quo won’t open it.');
     }
     const page = await this.fetchPage(url, this.allowPrivate ? { allowPrivate: true } : {});
     let title = '';
