@@ -99,6 +99,51 @@ function restartInto(autoUpdater, { env = process.env, onQuit = listener => app.
   return autoUpdater.quitAndInstall();
 }
 
+/**
+ * Replies running in the app's windows, as each page reports them (web chat/runs.ts). Restarting cuts them off, so a
+ * restart waits for them: the prompt after a download appears only once nothing is running, and a restart the person
+ * asks for while something is offers to wait.
+ */
+function workTracker() {
+  const counts = new Map();
+  const waiting = [];
+  const busy = () => [...counts.values()].reduce((sum, count) => sum + count, 0);
+  const settle = () => {
+    if (busy() === 0) for (const callback of waiting.splice(0)) callback();
+  };
+  return {
+    busy,
+    /** What one window reports; a window that closes counts as nothing running. */
+    set(id, count) {
+      const running = Number.isInteger(count) && count > 0 ? Math.min(count, 1000) : 0;
+      if (running) counts.set(id, running);
+      else counts.delete(id);
+      settle();
+    },
+    /** Runs `callback` once nothing is running (now, if nothing is). */
+    whenIdle(callback) {
+      if (busy() === 0) callback();
+      else waiting.push(callback);
+    },
+  };
+}
+
+/** Restarting would stop work in progress: wait for it, restart now, or not at all. */
+async function confirmRestart(count) {
+  const options = {
+    type: 'question',
+    buttons: ['Restart when they finish', 'Restart now', 'Cancel'],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+    message: count === 1 ? 'Quo is still working in a chat.' : `Quo is still working in ${count} chats.`,
+    detail: 'Restarting now stops that work where it is. Quo can restart by itself as soon as it finishes.',
+  };
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+  return ['wait', 'now', 'cancel'][response] ?? 'cancel';
+}
+
 /** Asks to restart into a downloaded update (after a check at start-up; one started in Settings shows a Restart button there). */
 async function askToRestart(info, install) {
   const options = {
@@ -121,10 +166,27 @@ async function askToRestart(info, install) {
  * `load` gives electron-updater's autoUpdater and whether this build can install its own updates; `blocked` says why
  * not to check at all.
  */
-function updateController({ load, version, blocked, tell = tellAboutUpdate, ask = askToRestart }) {
+function updateController({ load, version, blocked, tell = tellAboutUpdate, ask = askToRestart, work = workTracker(), confirm = confirmRestart }) {
   let state = { state: 'idle' };
   let byPerson = false;
   let wired = null;
+  let waitingToRestart = false;
+  /** Restarts into the update, unless replies are running: then the person chooses to wait for them, go now, or not. */
+  const restart = async () => {
+    const autoUpdater = await wire();
+    if (work.busy() === 0) return restartInto(autoUpdater);
+    const choice = await confirm(work.busy());
+    if (choice === 'now') return restartInto(autoUpdater);
+    if (choice !== 'wait') {
+      waitingToRestart = false;
+      return;
+    }
+    if (waitingToRestart) return;
+    waitingToRestart = true;
+    work.whenIdle(() => {
+      if (waitingToRestart) restartInto(autoUpdater);
+    });
+  };
   const wire = () =>
     (wired ??= (async () => {
       const { autoUpdater, selfUpdate } = await load();
@@ -148,11 +210,12 @@ function updateController({ load, version, blocked, tell = tellAboutUpdate, ask 
       });
       autoUpdater.on('update-downloaded', info => {
         state = { state: 'ready', version: info.version };
-        if (!byPerson) ask(info, () => restartInto(autoUpdater)).catch(warn);
+        // Asked once nothing is running, never in the middle of a reply.
+        if (!byPerson) work.whenIdle(() => ask(info, () => restart().catch(warn)).catch(warn));
       });
       return autoUpdater;
     })());
-  const status = () => ({ ...(blocked() ? { state: blocked() } : state), current: version });
+  const status = () => ({ ...(blocked() ? { state: blocked() } : state), current: version, ...(state.state === 'ready' && waitingToRestart ? { waiting: true } : {}) });
   return {
     status,
     /** Checks GitHub for a newer version, unless one is already being checked, downloaded or ready. */
@@ -170,17 +233,19 @@ function updateController({ load, version, blocked, tell = tellAboutUpdate, ask 
       }
       return status();
     },
-    /** Restarts into the downloaded update; nothing happens before one is ready. */
+    /** Restarts into the downloaded update (or waits for running replies, as the person chooses); nothing before one is ready. */
     async install() {
-      if (state.state === 'ready') restartInto(await wire());
+      if (state.state === 'ready') await restart();
       return status();
     },
   };
 }
 
 let controller = null;
+const work = workTracker();
 const updates = () =>
   (controller ??= updateController({
+    work,
     load: async () => {
       const { autoUpdater } = require('electron-updater');
       autoUpdater.logger = null;
@@ -193,6 +258,8 @@ const updates = () =>
 async function initAutoUpdates() {
   if (readUpdateChecks()) await updates().check();
 }
+
+const seen = new Set(); // windows whose reports are counted (updates:busy)
 
 /** Settings → About: the page can ask for the state, to check, or to restart into a ready update. Nothing else, no arguments. */
 function setupUpdates() {
@@ -211,6 +278,20 @@ function setupUpdates() {
   handle('updates:status', () => updates().status());
   handle('updates:check', () => updates().check({ person: true }));
   handle('updates:install', () => updates().install());
+  // How many replies are running in this window: only a whole number, kept per window, gone with the window.
+  ipcMain.handle('updates:busy', (event, payload) => {
+    if (!trusted(event)) return { error: { code: 'untrusted', message: 'Not allowed.' } };
+    const id = event.sender.id;
+    if (!seen.has(id)) {
+      seen.add(id);
+      event.sender.once('destroyed', () => {
+        seen.delete(id);
+        work.set(id, 0);
+      });
+    }
+    work.set(id, payload?.count);
+    return { ok: true };
+  });
 }
 
-module.exports = { initAutoUpdates, setupUpdates, updateController, restartInto, readUpdateChecks, writeUpdateChecks, hasDeveloperId, toldAbout, rememberTold };
+module.exports = { initAutoUpdates, setupUpdates, updateController, restartInto, workTracker, readUpdateChecks, writeUpdateChecks, hasDeveloperId, toldAbout, rememberTold };

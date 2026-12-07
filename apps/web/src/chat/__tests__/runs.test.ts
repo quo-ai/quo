@@ -51,3 +51,24 @@ describe('replies in several chats at once', () => {
     expect(linkedController(stopped.signal).signal.aborted).toBe(true);
   });
 });
+
+describe('telling the desktop app how many replies run', () => {
+  it('reports the count each time it changes, so restarting into an update can wait for them', () => {
+    const counts: number[] = [];
+    const holder = globalThis as unknown as { window?: unknown };
+    const before = holder.window;
+    holder.window = { quoDesktop: { updates: { busy: async (count: number) => void counts.push(count) } } };
+    try {
+      resetRuns();
+      const a = startRun('a', false);
+      startRun('b', false);
+      setRunStatus('a', 'loading', a); // the same count: not reported again
+      setRunStatus('a', 'idle', a);
+      setRunStatus('b', 'idle');
+      expect(counts).toEqual([1, 2, 1, 0]);
+    } finally {
+      holder.window = before;
+    }
+  });
+});
+

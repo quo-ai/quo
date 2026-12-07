@@ -37,6 +37,8 @@ export interface Message {
   timestamp?: number;
   x?: Extra;
   /** The user stopped the reply before it finished. */
+  /** Set while the reply is being written and cleared when it ends: one still set when chats load was cut off by Quo closing (agent/settle.ts). Kept on this device only. */
+  working?: boolean;
   stopped?: boolean;
   /** Code mode: what the agent did to produce this reply. Kept on this device; not synced. */
   steps?: AgentStep[];

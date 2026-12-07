@@ -43,3 +43,37 @@ describe('a Code mode reply saved as it goes', () => {
     expect(saves).toEqual([false, false, true, false, true, false]);
   });
 });
+
+describe('a reply Quo closed between steps', () => {
+  it('is known as cut off by its working mark, even with every saved step finished', () => {
+    const chat: Conversation = { id: 'c', title: 'c', createdAt: 1, updatedAt: 1, messages: [{ id: 'u', role: 'user', content: 'Fix it' }, { id: 'a', role: 'assistant', content: '', working: true, steps: [step('read', 'done')] }] };
+    const [settled] = settleInterrupted([chat]);
+    expect(settled.messages[1]).toMatchObject({ stopped: true, steps: [{ status: 'done' }] });
+    expect('working' in settled.messages[1]).toBe(false);
+  });
+});
+
+describe('what the model is told about a stopped reply', () => {
+  it('lists the steps it took and how each ended, so it goes on instead of starting again', async () => {
+    const { modelText } = await import('../../images/tags');
+    const steps: AgentStep[] = [
+      { ...step('r', 'done'), tool: 'read_file', title: 'Read src/auth.ts (lines 1-80)' },
+      { ...step('e', 'done'), tool: 'edit_file', title: 'Edited src/auth.ts  +2 −1' },
+      { ...step('c', 'stopped'), tool: 'run_command', title: 'Running npm test…' },
+      { ...step('s', 'done'), tool: 'summary', title: 'Summarised 9 earlier messages to save space' },
+      { ...step('x', 'declined'), tool: 'run_command', title: 'Didn’t run rm -rf build' },
+    ];
+    const text = modelText({ role: 'assistant', content: 'Fixing the expiry check.', steps, stopped: true });
+    expect(text).toBe('Fixing the expiry check.\n[This reply was stopped before it finished. The steps it took:\n- Read src/auth.ts (lines 1-80)\n- Edited src/auth.ts  +2 −1\n- Running npm test (stopped before it finished)\n- Didn’t run rm -rf build (the user said no)]');
+    // The same every time (the cached start of the prompt stays), and nothing for a reply that finished.
+    expect(modelText({ role: 'assistant', content: 'Fixing the expiry check.', steps, stopped: true })).toBe(text);
+    expect(modelText({ role: 'assistant', content: 'Done.', steps })).toBe('Done.');
+    expect(modelText({ role: 'assistant', content: 'Half an ans', stopped: true })).toBe('Half an ans\n[This reply was stopped before it finished.]');
+    expect(modelText({ role: 'user', content: 'Stop', stopped: true })).toBe('Stop');
+    const many = Array.from({ length: 45 }, (_, i) => ({ ...step(`s${i}`, 'done'), tool: 'read_file', title: `Read f${i}.ts` }));
+    const long = modelText({ role: 'assistant', content: '', steps: many, stopped: true });
+    expect(long).toMatch(/the last 30 of 45/);
+    expect(long).not.toMatch(/Read f14\.ts\n/);
+    expect(long).toMatch(/Read f44\.ts\]$/);
+  });
+});

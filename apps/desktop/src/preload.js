@@ -28,7 +28,8 @@ contextBridge.exposeInMainWorld('quoDesktop', {
   // Light, dark or the system's: every window follows it, the approval window too.
   appearance: { set: (mode, look) => invoke('app:theme', { mode, look }) },
   // Settings → About (updater.js): the page can only ask; main checks GitHub, downloads and restarts.
-  updates: { status: () => invoke('updates:status'), check: () => invoke('updates:check'), install: () => invoke('updates:install') },
+  // It also tells main how many replies are running, so a restart waits for them; only a number goes.
+  updates: { status: () => invoke('updates:status'), check: () => invoke('updates:check'), install: () => invoke('updates:install'), busy: count => invoke('updates:busy', { count }) },
   // Tool servers (MCP, mcp/): added only in the person's own file; turning one on shows what it runs in a native dialog,
   // and each tool call is approved in Quo's approval window. The page sees names, states and tools, never a command.
   toolServers: {

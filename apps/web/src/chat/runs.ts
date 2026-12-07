@@ -18,9 +18,15 @@ interface Run {
 const runs = new Map<string, Run>();
 const listeners = new Set<() => void>();
 let version = 0;
+let reported = 0;
 const changed = () => {
   version++;
   for (const listener of listeners) listener();
+  // The desktop app is told how many replies are running, so restarting into an update waits for them (updater.js).
+  if (runs.size !== reported && typeof window !== 'undefined') {
+    reported = runs.size;
+    void window.quoDesktop?.updates?.busy?.(reported)?.catch(() => {});
+  }
 };
 
 /** Starts a chat's reply (or takes over the one it has): its controller is what Stop aborts. */

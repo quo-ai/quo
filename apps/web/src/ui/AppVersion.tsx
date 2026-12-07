@@ -17,7 +17,7 @@ export function updateDetail(update: UpdateState | null): string {
     case 'downloading':
       return `Downloading ${next}…`;
     case 'ready':
-      return `${next} is ready. Restart to finish.`;
+      return update.waiting ? `${next} is ready. Quo restarts as soon as it finishes its work.` : `${next} is ready. Restart to finish.`;
     case 'available':
       return `${next} is out. This Mac version can’t update itself: download it from the website.`;
     case 'error':

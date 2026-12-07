@@ -279,6 +279,8 @@ export interface UpdateState {
   current: string;
   version?: string | null;
   percent?: number;
+  /** Ready, and set to restart as soon as the replies running now finish. */
+  waiting?: boolean;
 }
 
 declare global {
@@ -288,7 +290,13 @@ declare global {
       version: string;
       appearance?: { set: (mode: 'system' | 'light' | 'dark', look: import('./styles/appearances').AppearanceName) => Promise<unknown> };
       /** Settings → About (apps/desktop/src/updater.js). Apps before 1.8.1 lack it. */
-      updates?: { status: () => Promise<NativeResult<UpdateState>>; check: () => Promise<NativeResult<UpdateState>>; install: () => Promise<NativeResult<UpdateState>> };
+      updates?: {
+        status: () => Promise<NativeResult<UpdateState>>;
+        check: () => Promise<NativeResult<UpdateState>>;
+        install: () => Promise<NativeResult<UpdateState>>;
+        /** How many replies are running (chat/runs.ts), so a restart waits for them. Older apps lack it. */
+        busy?: (count: number) => Promise<unknown>;
+      };
       agent?: DesktopAgent;
       providers?: DesktopProviders;
       claude?: DesktopClaude;

@@ -40,10 +40,26 @@ export function withoutImageAsks(text: string): string {
 }
 
 /** What a model is told a message said: its words, and for a reply the images it made (by their prompts). */
-export function modelText(message: Pick<Message, 'role' | 'content' | 'images'>): string {
+export function modelText(message: Pick<Message, 'role' | 'content' | 'images'> & Partial<Pick<Message, 'steps' | 'stopped'>>): string {
   const made = message.role === 'assistant' ? (message.images ?? []).filter(image => image.status === 'done') : [];
-  if (!made.length) return message.content;
-  return [message.content, ...made.map(image => `[Image made: ${image.prompt}]`)].filter(Boolean).join('\n');
+  return [message.content, ...made.map(image => `[Image made: ${image.prompt}]`), stoppedNote(message)].filter(Boolean).join('\n');
+}
+
+const NOTED_STEPS = 30;
+const OUTCOME: Partial<Record<string, string>> = { stopped: ' (stopped before it finished)', failed: ' (failed)', declined: ' (the user said no)' };
+
+/**
+ * What the model is told about its own reply that was stopped part way (Stop, or Quo closing): the steps it took and how
+ * each ended, so asked to carry on it goes on from there instead of starting again or trusting a half-done change.
+ * Made from the saved reply, so it reads the same on every later turn (the cached start of the prompt stays).
+ */
+function stoppedNote(message: Partial<Pick<Message, 'role' | 'steps' | 'stopped'>>): string {
+  if (message.role !== 'assistant' || !message.stopped) return '';
+  const steps = (message.steps ?? []).filter(step => step.tool !== 'summary');
+  if (!steps.length) return '[This reply was stopped before it finished.]';
+  const lines = steps.slice(-NOTED_STEPS).map(step => `- ${step.title.replace(/…$/, '')}${OUTCOME[step.status] ?? ''}`);
+  const which = steps.length > NOTED_STEPS ? ` (the last ${NOTED_STEPS} of ${steps.length})` : '';
+  return `[This reply was stopped before it finished. The steps it took${which}:\n${lines.join('\n')}]`;
 }
 
 /** "/image a fox in the snow" asks for an image outright; the rest of the message is what to draw. */

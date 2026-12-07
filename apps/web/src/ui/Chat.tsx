@@ -178,7 +178,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     const imageAsk = asImageAsk(userText);
     if (imageAsk) userText = imageAsk;
     const user: Message = { id: newId(), role: 'user', content: userText, ...(sent.length ? { attachments: sent } : {}) };
-    const assistant: Message = { id: newId(), role: 'assistant', content: '', modelId: choice.model.id, modelName: choice.model.name, cloud, ...(choice.kind === 'own' ? { own: choice.provider.name } : {}) };
+    // Marked as being written until it ends (cleared below), so a reply Quo closes during is known as cut off (agent/settle.ts).
+    const assistant: Message = { id: newId(), role: 'assistant', content: '', modelId: choice.model.id, modelName: choice.model.name, cloud, working: true, ...(choice.kind === 'own' ? { own: choice.provider.name } : {}) };
     let current: Conversation = base
       ? { ...base, updatedAt: now, messages: [...base.messages, user, assistant] }
       : { id: newId(), title: titleFrom(userText || sent[0]?.name || 'New chat'), createdAt: now, updatedAt: now, messages: [user, assistant] };
@@ -265,6 +266,11 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       current = { ...current, messages: current.messages.filter(m => m.id !== assistant.id || m.content || m.steps?.length || m.images?.length).map(m => (m.id === assistant.id ? { ...m, steps: settleSteps(m.steps, controller.signal.aborted ? 'stopped' : 'failed') } : m)) };
       onChange(current, true);
     } finally {
+      // However it ended, the reply is no longer being written.
+      if (current.messages.some(m => m.id === assistant.id && m.working)) {
+        current = { ...current, messages: current.messages.map(m => (m.id === assistant.id ? { ...m, working: undefined } : m)) };
+        onChange(current, true);
+      }
       endGeneration();
       if (shown.current === chatId) setLive(null);
       setStatus('idle');
