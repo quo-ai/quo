@@ -1,9 +1,17 @@
-import { useEffect, useState, type DragEvent } from 'react';
+import { useEffect, useState, type ClipboardEvent, type DragEvent } from 'react';
 import { AttachmentError, MAX_ATTACHMENTS, readAttachment } from '../../attachments';
 import type { Attachment } from '../../chat/types';
 import { toast } from '../Toasts';
 
-/** Files attached to the message being written, by picking or dragging. They are read on this device and only go to offline models. */
+/** A pasted screenshot comes as "image.png": named for when it was pasted, so several can be told apart. */
+function named(file: File): File {
+  if (!/^image\.(png|jpe?g|gif|webp)$/i.test(file.name)) return file;
+  const at = new Date();
+  const stamp = `${at.getHours().toString().padStart(2, '0')}.${at.getMinutes().toString().padStart(2, '0')}.${at.getSeconds().toString().padStart(2, '0')}`;
+  return new File([file], `Pasted image ${stamp}.${file.name.split('.').pop()!.toLowerCase()}`, { type: file.type });
+}
+
+/** Files attached to the message being written, by picking, dragging or pasting. They are read on this device. */
 export function useAttachments({ enabled, vision, resetKey }: { enabled: boolean; vision: boolean; resetKey: unknown }) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -38,11 +46,20 @@ export function useAttachments({ enabled, vision, resetKey }: { enabled: boolean
     },
   };
 
+  /** A screenshot or file pasted into the message box is attached; pasted words go in as words. */
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = Array.from(event.clipboardData.files);
+    if (!enabled || !pasted.length) return;
+    event.preventDefault();
+    void attach(pasted.map(named));
+  };
+
   return {
     attachments,
     dragging,
     attach,
     dropTarget,
+    onPaste,
     remove: (id: string) => setAttachments(list => list.filter(item => item.id !== id)),
     clear: () => setAttachments([]),
     /** Files given back (a queued message returned to the box): beside any there already, within the limit. */

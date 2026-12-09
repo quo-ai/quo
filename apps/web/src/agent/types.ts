@@ -1,3 +1,5 @@
+import { IMAGE_TOKENS } from '../../shared/content';
+
 /** One thing the coding agent did (or is doing) during a reply, as the chat shows it. */
 export interface AgentStep {
   id: string;
@@ -34,7 +36,14 @@ export interface ToolCall {
 
 /** The conversation as the server takes it for Code mode. */
 export type AgentMessage =
-  | { role: 'user'; content: string; /** Written by the person while the reply ran (agent/loop.ts: steer): not the request itself. Never sent. */ added?: true }
+  | {
+      role: 'user';
+      content: string;
+      /** Written by the person while the reply ran (agent/loop.ts: steer): not the request itself. Never sent. */
+      added?: true;
+      /** Images the person attached, as data addresses (agent/history.ts): only for models that take them in Code mode. */
+      images?: string[];
+    }
   | { role: 'assistant'; content: string; tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[] }
   | { role: 'tool'; tool_call_id: string; content: string };
 
@@ -51,3 +60,12 @@ export interface StepReply {
   /** The exact model that answered, when the provider says. */
   model?: string;
 }
+
+/** What one attached image counts for when the conversation is measured: its usual cost in tokens, as characters. */
+export const IMAGE_CHARS = IMAGE_TOKENS * 3.5;
+
+/** A message's size in characters: its words, its tool calls and its images. */
+export const messageChars = (m: AgentMessage): number =>
+  m.content.length +
+  (m.role === 'assistant' ? (m.tool_calls ?? []).reduce((sum, call) => sum + call.function.arguments.length, 0) : 0) +
+  (m.role === 'user' ? (m.images?.length ?? 0) * IMAGE_CHARS : 0);

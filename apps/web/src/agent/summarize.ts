@@ -147,7 +147,8 @@ export function withSummary(messages: AgentMessage[], split: Split, report: stri
   const user = messages[split.userIndex];
   if (user.role !== 'user') return messages;
   const note = [clip(withoutLists(report), REPORT_CHARS), files].filter(Boolean).join('\n\n');
-  return [...messages.slice(0, split.userIndex), { role: 'user', content: `${originalGoal(user.content)}${SUMMARY_MARK}${note}` }, ...messages.slice(split.tailStart)];
+  const images = user.images?.length ? { images: user.images } : {};
+  return [...messages.slice(0, split.userIndex), { role: 'user', content: `${originalGoal(user.content)}${SUMMARY_MARK}${note}`, ...images }, ...messages.slice(split.tailStart)];
 }
 
 /** An earlier report in the person's message, if there is one, so the next report builds on it. */

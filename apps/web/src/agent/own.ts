@@ -3,6 +3,7 @@ import { agentSystemPrompt, parseNotes, toolDefinitions, toolServerDefinitions, 
 import { chatWithProvider } from '../providers/chat';
 import type { OwnModel } from '../providers/ownModels';
 import type { ProviderInfo } from '../providers/registry';
+import type { WireMessage } from '../providers/wire';
 import type { AgentMessage, StepReply } from './types';
 import type { ThinkChoice } from '../../shared/thinking';
 import { isClaudeAgent } from '../providers/claudeAgent';
@@ -14,6 +15,13 @@ import { isClaudeAgent } from '../providers/claudeAgent';
  */
 
 const AGENT_MAX_TOKENS = 8192;
+
+/** A message as the providers take it: the person's attached images as image parts before their words. */
+export function toWire(message: AgentMessage): WireMessage {
+  if (message.role !== 'user') return message;
+  if (!message.images?.length) return { role: 'user', content: message.content };
+  return { role: 'user', content: [...message.images.map(url => ({ type: 'image_url' as const, image_url: { url } })), ...(message.content ? [{ type: 'text' as const, text: message.content }] : [])] };
+}
 
 export async function askOwnAgentModel(
   provider: ProviderInfo,
@@ -27,7 +35,7 @@ export async function askOwnAgentModel(
   const effort = options.effort && options.role !== 'summarize' && isClaudeAgent(provider) && model.thinking?.includes(options.effort) ? options.effort : undefined;
   const reply = await chatWithProvider(
     provider,
-    { model: model.apiModel, maxTokens: AGENT_MAX_TOKENS, signal: options.signal, tools: [...toolDefinitions(options.tools), ...toolServerDefinitions(options.role ? [] : toolServerTools(options.toolServers))], messages: [{ role: 'system', content: system }, ...messages], ...(options.role === 'summarize' ? { oneOff: true } : {}), ...(effort ? { effort } : {}) },
+    { model: model.apiModel, maxTokens: AGENT_MAX_TOKENS, signal: options.signal, tools: [...toolDefinitions(options.tools), ...toolServerDefinitions(options.role ? [] : toolServerTools(options.toolServers))], messages: [{ role: 'system', content: system }, ...messages.map(toWire)], ...(options.role === 'summarize' ? { oneOff: true } : {}), ...(effort ? { effort } : {}) },
     partial => options.onText(partial.content, partial.reasoning),
   );
   return { content: reply.content, ...(reply.reasoning ? { reasoning: reply.reasoning } : {}), toolCalls: reply.toolCalls, finish: reply.finish, charged: 0, balance: null, usage: reply.usage, ...(reply.model ? { model: reply.model } : {}) };

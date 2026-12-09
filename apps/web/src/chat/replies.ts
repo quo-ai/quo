@@ -23,7 +23,8 @@ import type { OwnModel } from '../providers/ownModels';
 import { CLOUD_CONTEXT, type ModelChoice } from '../models';
 import { allowUserUrls, runWebTool } from '../web/run';
 import { buildContext } from './context';
-import { modelText } from '../images/tags';
+import { agentHistory } from '../agent/history';
+import { loopTakesFiles } from '../agent/route';
 import { noteWebChange } from './webChange';
 import { environmentFor, noteFor } from './environment';
 import type { Message } from './types';
@@ -107,7 +108,8 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
   // Tools from tool servers the person turned on (desktop), beside Quo's own; not for the free model, whose tokens Quo pays.
   const toolServers = light ? [] : await toolServersFor(choice.kind === 'local');
   // Web search turned on or off since this chat's last message: say so, or the model may repeat what it said before.
-  const conversation: AgentMessage[] = noteWebChange(prior.filter(m => modelText(m)).map(m => ({ role: m.role, content: modelText(m) })), chatId, toolsNow().includes('web_search'));
+  // What the person attached goes too: documents as text, and images to the models that take them here (agent/history.ts).
+  const conversation: AgentMessage[] = noteWebChange(agentHistory(prior, loopTakesFiles(choice)), chatId, toolsNow().includes('web_search'));
   const platform = session?.info.platform ?? (typeof window !== 'undefined' ? window.quoDesktop?.platform : undefined) ?? 'linux';
   // Each request carries a fresh environment note (the clock moves, plan mode can be switched) for the models the app prompts;
   // Quo's own cloud models get the same from the server.
@@ -209,7 +211,7 @@ export async function replyWithWeb(choice: OwnChoice | LocalChoice, sessionId: s
   // What the user asked Quo to remember goes to offline models only, as in a plain offline chat.
   if (choice.kind === 'local') system += memoryPrompt(await listMemories().catch(() => []), Math.min(1500, Math.floor(choice.model.contextSize * 0.35)));
   const options = (onText: (text: string, reasoning?: string) => void) => ({ tools: WEB_TOOLS, project: 'web', platform: 'linux', system, signal, onText });
-  const outcome = await runAgent(prior.filter(m => modelText(m)).map((m): AgentMessage => ({ role: m.role, content: modelText(m) })), {
+  const outcome = await runAgent(agentHistory(prior, loopTakesFiles(choice)), {
     signal,
     maxSteps: 8,
     askModel: choice.kind === 'own'

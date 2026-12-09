@@ -2,7 +2,7 @@ import { addSource, pickSources, type WebSource } from '../../shared/webSources'
 import { describeDone, describeRunning } from './describe';
 import { READ_ONLY_TOOLS } from '../../shared/agentTools';
 import { fileLists, KEEP, previousReport, originalGoal, splitForSummary, TRANSCRIPT_CHARS, transcriptOf, withSummary } from './summarize';
-import type { AgentMessage, AgentStep, StepReply, ToolCall, ToolResult } from './types';
+import { messageChars, type AgentMessage, type AgentStep, type StepReply, type ToolCall, type ToolResult } from './types';
 
 /**
  * The coding agent's loop: ask the model what to do, do it with the desktop app's
@@ -104,8 +104,7 @@ function describeCall(messages: AgentMessage[], id: string): string {
  * leaving out one more result on every step changed that start each time, so most of the session was read again per step.
  */
 export function trimToolOutput(messages: AgentMessage[], limit = CONTEXT_CHARS): AgentMessage[] {
-  const size = (m: AgentMessage) => m.content.length + (m.role === 'assistant' ? (m.tool_calls ?? []).reduce((sum, call) => sum + call.function.arguments.length, 0) : 0);
-  const total = messages.reduce((sum, m) => sum + size(m), 0);
+  const total = messages.reduce((sum, m) => sum + messageChars(m), 0);
   if (total <= limit) return messages;
   const results = messages.map((m, index) => (m.role === 'tool' ? index : -1)).filter(index => index >= 0);
   const droppable = results.slice(0, Math.max(0, results.length - ALWAYS_KEEP));
@@ -166,7 +165,7 @@ export function fitMessageCount(messages: AgentMessage[], max: number): AgentMes
 
 /** About how many tokens a conversation takes (3.5 characters to a token, the same rough count as the rest of the app). */
 export function estimateTokens(messages: AgentMessage[]): number {
-  const chars = messages.reduce((sum, m) => sum + m.content.length + (m.role === 'assistant' ? (m.tool_calls ?? []).reduce((total, call) => total + call.function.arguments.length + call.function.name.length, 0) : 0), 0);
+  const chars = messages.reduce((sum, m) => sum + messageChars(m) + (m.role === 'assistant' ? (m.tool_calls ?? []).reduce((total, call) => total + call.function.name.length, 0) : 0), 0);
   return Math.ceil(chars / 3.5) + 6 * messages.length;
 }
 
@@ -212,7 +211,7 @@ export function windowChars(contextTokens: number, ratio = CHARS_PER_TOKEN): num
 /** Characters to a token, from what was sent and the provider's count of it, kept in a sensible range. */
 export const measuredRatio = (chars: number, tokens: number): number => Math.min(RATIO_RANGE[1], Math.max(RATIO_RANGE[0], chars / tokens));
 
-const sizeOf = (messages: AgentMessage[]) => messages.reduce((sum, m) => sum + m.content.length + (m.role === 'assistant' ? (m.tool_calls ?? []).reduce((total, call) => total + call.function.arguments.length, 0) : 0), 0);
+const sizeOf = (messages: AgentMessage[]) => messages.reduce((sum, m) => sum + messageChars(m), 0);
 
 /**
  * The conversation with its middle written up, when it is long enough to need it (or `force`d: the provider said it was

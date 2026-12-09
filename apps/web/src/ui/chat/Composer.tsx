@@ -218,6 +218,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           onChange={e => { setInput(e.target.value); mentions.track(e.target); }}
           onSelect={e => mentions.track(e.currentTarget)}
           onKeyDown={onKeyDown}
+          onPaste={files.onPaste}
           placeholder={!choice ? 'Choose a model to start' : code ? `Ask about ${code.project.name}, or ask for a change` : `Message ${choice.model.name}`}
           rows={1}
           aria-label="Message"

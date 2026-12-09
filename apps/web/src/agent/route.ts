@@ -26,3 +26,10 @@ export function usesFolderLoop({ choice, available, autoStart, gated, localRated
   if (choice.kind === 'cloud') return 'agentLight' in choice.model;
   return true;
 }
+
+/**
+ * Whether Code mode sends the images the person attaches (agent/history.ts): to models reached with the person's own key
+ * and Claude Agent. Other models are told an image was there, and without a folder open a message with files goes to
+ * them the ordinary way, which sends its images.
+ */
+export const loopTakesFiles = (choice: ModelChoice): boolean => choice.kind === 'own';

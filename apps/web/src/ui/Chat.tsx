@@ -5,7 +5,7 @@ import { newId, type Attachment, type Conversation, type GeneratedImage, type Me
 import { AGENT_CONTEXT } from '../agent/local';
 import { codePanel } from '../agent/codePanel';
 import { agentRating } from '../agent/capability';
-import { usesFolderLoop } from '../agent/route';
+import { loopTakesFiles, usesFolderLoop } from '../agent/route';
 import { isLevel, type ThinkChoice } from '../../shared/thinking';
 import { defaultThinking, LEVEL_LABEL, nextLevel, saveThinking, savedThinking, thinkingLevels } from '../chat/thinking';
 import { chatProject, rememberChatProject } from '../agent/session';
@@ -210,7 +210,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       const searching = web.on && web.how === 'tools';
       // Plain chats on the desktop go through the same loop when a folder could be wanted, so the model decides. Anything the loop
       // doesn't do (attachments, thinking, Quo's own web search) keeps its own route; the folder button is always there.
-      const folderless = !code && usesFolderLoop({ choice, available: codeMode.available, autoStart: codeSettings().autoStart, gated: Boolean(choice.kind === 'local' && codeMode.gate && !codeMode.gate.allowed), localRated: choice.kind !== 'local' || agentRating(choice.model) === 'good', plainFeatures: sent.length > 0 || thinking !== startLevel || (web.on && web.how === 'native') });
+      const folderless = !code && usesFolderLoop({ choice, available: codeMode.available, autoStart: codeSettings().autoStart, gated: Boolean(choice.kind === 'local' && codeMode.gate && !codeMode.gate.allowed), localRated: choice.kind !== 'local' || agentRating(choice.model) === 'good', plainFeatures: (sent.length > 0 && !loopTakesFiles(choice)) || thinking !== startLevel || (web.on && web.how === 'native') });
       if (imageAsk && (choice.kind === 'local' || code)) {
         // No image rules in this chat's prompt (small offline models, Code mode): the model writes just the prompt.
         setStatus('generating');
@@ -384,7 +384,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     const full = usage ? ratio(usage) : null;
     if (base && autoSummarize() && full !== null && full >= SUMMARIZE_AT && modelMessages(base.messages).length >= MIN_MESSAGES) base = (await summarizeConversation(base, true)) ?? base;
     // A chat that worked in a folder before goes back to it. Otherwise the model decides whether a request needs one (open_project).
-    const session = !code && attachments.length === 0 && chatProject(conversation?.id) ? await codeMode.resume() : null;
+    const session = !code && (attachments.length === 0 || loopTakesFiles(choice)) && chatProject(conversation?.id) ? await codeMode.resume() : null;
     void run(base, text, !conversation, attachments, session);
   };
 

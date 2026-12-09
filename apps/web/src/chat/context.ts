@@ -26,7 +26,7 @@ const IMAGE_TOKENS = 800;
 export const TRIM_STEP = 8;
 
 const DEFAULT_DOCUMENT_PROMPT = 'Please analyse this document.';
-const DEFAULT_IMAGE_PROMPT = 'What do you see in this image? Describe it in detail.';
+export const DEFAULT_IMAGE_PROMPT = 'What do you see in this image? Describe it in detail.';
 
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / CHARS_PER_TOKEN) + PER_MESSAGE_OVERHEAD;
