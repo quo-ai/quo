@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { ThinkChoice } from '../../shared/thinking';
+import { isThinkingSpec, type ThinkChoice, type ThinkingSpec } from '../../shared/thinking';
 import type { ProviderInfo } from './registry';
 
 /**
@@ -23,7 +23,20 @@ export interface OwnModel {
   thinkingHints?: Partial<Record<ThinkChoice, string>>;
   /** Where a chat with it starts (Claude Agent: Claude Code's default effort for it). */
   thinkingDefault?: ThinkChoice;
+  /** The most it writes in one reply, when the provider says. */
+  maxOutput?: number;
+  /** How it does thinking, as OpenRouter describes it: what a level sends (shared/thinking.ts). */
+  reasoning?: ThinkingSpec;
+  /** Takes Anthropic's adaptive thinking, so its thinking can be asked for and shown. */
+  adaptive?: boolean;
 }
+
+/** What a model list said about a model, as addOwnModel keeps it. */
+export type OwnModelDetails = { name?: string; agent?: boolean; contextTokens?: number; thinking?: ThinkChoice[]; thinkingHints?: Partial<Record<ThinkChoice, string>>; thinkingDefault?: ThinkChoice | null; maxOutput?: number; reasoning?: ThinkingSpec; adaptive?: boolean };
+
+/** The most to ask a model for in one reply: its own limit when the provider says (up to OUTPUT_CAP), else `fallback`. */
+export const OUTPUT_CAP = 32_000;
+export const outputLimit = (model: Pick<OwnModel, 'maxOutput'>, fallback: number): number => (model.maxOutput ? Math.min(model.maxOutput, OUTPUT_CAP) : fallback);
 
 const KEY = 'quo.ownModels';
 const LEVELS: ThinkChoice[] = ['off', 'quick', 'auto', 'deep', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -39,7 +52,7 @@ function read(): OwnModel[] {
     return (Array.isArray(list) ? list : []).filter((m): m is OwnModel => {
       const model = m as Partial<OwnModel>;
       return typeof model?.id === 'string' && typeof model.provider === 'string' && typeof model.apiModel === 'string' && typeof model.name === 'string' && model.id === ownModelId(model.provider, model.apiModel);
-    }).map(m => ({ id: m.id, provider: m.provider, apiModel: m.apiModel, name: m.name, agent: Boolean(m.agent), ...(typeof m.contextTokens === 'number' ? { contextTokens: m.contextTokens } : {}), ...(levelsOf(m.thinking) ? { thinking: levelsOf(m.thinking) } : {}), ...(hintsOf(m.thinkingHints) ? { thinkingHints: hintsOf(m.thinkingHints) } : {}), ...(LEVELS.includes(m.thinkingDefault as ThinkChoice) ? { thinkingDefault: m.thinkingDefault } : {}) }));
+    }).map(m => ({ id: m.id, provider: m.provider, apiModel: m.apiModel, name: m.name, agent: Boolean(m.agent), ...(typeof m.contextTokens === 'number' ? { contextTokens: m.contextTokens } : {}), ...(levelsOf(m.thinking) ? { thinking: levelsOf(m.thinking) } : {}), ...(hintsOf(m.thinkingHints) ? { thinkingHints: hintsOf(m.thinkingHints) } : {}), ...(LEVELS.includes(m.thinkingDefault as ThinkChoice) ? { thinkingDefault: m.thinkingDefault } : {}), ...(typeof m.maxOutput === 'number' && m.maxOutput > 0 ? { maxOutput: m.maxOutput } : {}), ...(isThinkingSpec(m.reasoning) ? { reasoning: m.reasoning } : {}), ...(m.adaptive === true ? { adaptive: true } : {}) }));
   } catch {
     return [];
   }
@@ -69,7 +82,7 @@ export function useOwnModels(): OwnModel[] {
 }
 
 /** Adds a model, or updates it if it's already there. */
-export function addOwnModel(provider: ProviderInfo, apiModel: string, details: { name?: string; agent?: boolean; contextTokens?: number; thinking?: ThinkChoice[]; thinkingHints?: Partial<Record<ThinkChoice, string>>; thinkingDefault?: ThinkChoice | null } = {}): OwnModel {
+export function addOwnModel(provider: ProviderInfo, apiModel: string, details: OwnModelDetails = {}): OwnModel {
   const id = ownModelId(provider.id, apiModel);
   const before = getOwnModel(id);
   const model: OwnModel = {
@@ -83,6 +96,9 @@ export function addOwnModel(provider: ProviderInfo, apiModel: string, details: {
     ...((details.thinkingHints ?? before?.thinkingHints) ? { thinkingHints: details.thinkingHints ?? before?.thinkingHints } : {}),
     // null clears it (the model has no default any more).
     ...((details.thinkingDefault === undefined ? before?.thinkingDefault : details.thinkingDefault) ? { thinkingDefault: (details.thinkingDefault === undefined ? before?.thinkingDefault : details.thinkingDefault)! } : {}),
+    ...((details.maxOutput ?? before?.maxOutput) ? { maxOutput: details.maxOutput ?? before?.maxOutput } : {}),
+    ...((details.reasoning ?? before?.reasoning) ? { reasoning: details.reasoning ?? before?.reasoning } : {}),
+    ...((details.adaptive ?? before?.adaptive) ? { adaptive: true } : {}),
   };
   save([...ownModels().filter(m => m.id !== id), model]);
   return model;

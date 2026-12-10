@@ -27,6 +27,8 @@ export interface CloudResult {
   sources: WebSource[];
   /** OpenRouter's count of the request, when the server passes it on. */
   usage?: { input: number; output: number } | null;
+  /** The reply stopped at the model's output limit (the server passes on OpenRouter's `length`). */
+  cut?: boolean;
 }
 
 /** A request's own controller, stopped by the reply's signal: replies in other chats, and side calls, run beside it. */
@@ -62,6 +64,7 @@ export async function generateCloud(
         result.balance = (payload.balance as number | null | undefined) ?? null;
         result.freeRemaining = (payload.freeRemaining as number | null | undefined) ?? null;
         result.usage = tokensOf(payload.tokens);
+        if (payload.finish === 'length') result.cut = true;
         result.web = payload.web === 'searched' || payload.web === 'not_needed' || payload.web === 'limit' ? payload.web : null;
         // From the server, which had it from the search provider: checked again here before it is shown.
         if (Array.isArray(payload.sources)) for (const source of payload.sources as { url?: unknown; title?: unknown }[]) addSource(result.sources, source?.url, source?.title);

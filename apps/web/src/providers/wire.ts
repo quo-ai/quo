@@ -38,6 +38,8 @@ export interface ChatRequest {
   effort?: ThinkChoice;
   /** A side call (notes on a long chat): Claude Agent answers it in a process of its own that stops after. */
   oneOff?: boolean;
+  /** The model takes Anthropic's adaptive thinking: ask for it, with a summary to show. Only without tools of ours (see chat/thinking.ts). */
+  adaptive?: boolean;
 }
 
 export interface ChatReply {
@@ -46,6 +48,8 @@ export interface ChatReply {
   toolCalls: { id: string; name: string; arguments: string }[];
   /** `stop`, `tool_calls` or `length` (or null if the provider didn't say). */
   finish: string | null;
+  /** The reply stopped at the model's output limit, also when it was writing a tool call (`finish` then says `tool_calls`). */
+  cut?: boolean;
   usage: { input: number; output: number } | null;
   /** Pages the provider's own web search drew on (OpenRouter's search tool, Anthropic's). */
   sources?: WebSource[];

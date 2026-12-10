@@ -75,6 +75,7 @@ export const openai: Adapter = {
         else if (args && typeof args === 'object') slot.arguments = JSON.stringify(args);
       }
       if (choice.finish_reason) reply.finish = choice.finish_reason === 'tool_calls' || choice.finish_reason === 'function_call' ? 'tool_calls' : choice.finish_reason;
+      if (choice.finish_reason === 'length') reply.cut = true;
       emit({ content: reply.content, reasoning: reply.reasoning, ...(searches.length ? { searches: [...searches] } : {}) });
     }
     reply.toolCalls = calls.filter(call => call.name).map((call, index) => ({ ...call, id: call.id || `call_${index + 1}` }));

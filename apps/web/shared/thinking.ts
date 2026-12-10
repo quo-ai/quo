@@ -91,3 +91,35 @@ export function reasoningParam(spec: ThinkingSpec | null | undefined, level: Thi
 export const levelFromLegacy = (thinking: boolean): ThinkLevel => (thinking ? 'auto' : 'quick');
 
 export const isLevel = (value: unknown): value is ThinkLevel => value === 'off' || value === 'quick' || value === 'auto' || value === 'deep';
+
+const EFFORT_NAMES: Effort[] = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+/**
+ * A model's thinking as OpenRouter's model list describes it (`reasoning` on each model), or null when it says nothing
+ * usable. The same reading the cloud catalog was written from (scripts/check-reasoning.ts compares the two), used for
+ * models reached with the person's own OpenRouter key.
+ */
+export function specFromOpenRouter(raw: unknown): ThinkingSpec | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const said = raw as { mandatory?: unknown; default_enabled?: unknown; supported_efforts?: unknown; default_effort?: unknown };
+  const listed = Array.isArray(said.supported_efforts) ? said.supported_efforts : [];
+  const efforts = EFFORT_NAMES.filter(effort => listed.includes(effort));
+  const mandatory = said.mandatory === true;
+  const start = EFFORT_NAMES.find(effort => effort === said.default_effort);
+  return {
+    mandatory,
+    efforts,
+    // "none" among the efforts turns it off; a model with no efforts is only on or off; otherwise there is no off.
+    off: mandatory ? false : listed.includes('none') ? 'effort' : efforts.length ? false : 'enabled',
+    defaultOn: mandatory || said.default_enabled === true,
+    ...(start && efforts.includes(start) ? { default: start } : {}),
+  };
+}
+
+/** Whether a value read back from storage is a thinking spec (a model saved by an earlier version has none). */
+export function isThinkingSpec(value: unknown): value is ThinkingSpec {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const spec = value as Partial<ThinkingSpec>;
+  return typeof spec.mandatory === 'boolean' && typeof spec.defaultOn === 'boolean' && Array.isArray(spec.efforts) && spec.efforts.every(effort => EFFORT_NAMES.includes(effort))
+    && (spec.off === false || spec.off === 'effort' || spec.off === 'enabled') && (spec.default === undefined || EFFORT_NAMES.includes(spec.default));
+}

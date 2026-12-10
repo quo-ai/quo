@@ -40,6 +40,8 @@ export interface Message {
   /** Set while the reply is being written and cleared when it ends: one still set when chats load was cut off by Quo closing (agent/settle.ts). Kept on this device only. */
   working?: boolean;
   stopped?: boolean;
+  /** The reply stopped at the model's output limit before it was finished. Kept on this device; not synced. */
+  cut?: boolean;
   /** Code mode: what the agent did to produce this reply. Kept on this device; not synced. */
   steps?: AgentStep[];
   /** Cloud replies: credits charged (0 when free). */

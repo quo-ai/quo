@@ -69,6 +69,8 @@ export interface AgentOutcome {
   steps: AgentStep[];
   /** The model's final answer. */
   text: string;
+  /** The answer stopped at the model's output limit, and carrying on (CONTINUES_ALLOWED times) didn't finish it. */
+  cut?: boolean;
   /** What it thought before the final answer, when the provider sends it. */
   reasoning: string;
   charged: number;
@@ -208,6 +210,11 @@ export function windowChars(contextTokens: number, ratio = CHARS_PER_TOKEN): num
   return Math.max(20_000, Math.round((contextTokens - WINDOW_RESERVE) * ratio));
 }
 
+/** A reply that stops at the model's output limit carries on this many times, as Claude Code does, before the person is told. */
+const CONTINUES_ALLOWED = 2;
+const CARRY_ON = '[Your reply stopped at the output limit. Carry on from exactly where it stopped. Do not repeat what you wrote.]';
+const CUT_CALL = 'Your reply stopped at the output limit before this call was complete, so it did not run. Make the call smaller: write a long file in parts (write the start, then add the rest with edits), or change less at a time.';
+
 /** Characters to a token, from what was sent and the provider's count of it, kept in a sensible range. */
 export const measuredRatio = (chars: number, tokens: number): number => Math.min(RATIO_RANGE[1], Math.max(RATIO_RANGE[0], chars / tokens));
 
@@ -264,6 +271,9 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
   let nextSummary = 0;
   let repeats = 0;
   let failures = 0;
+  // What the model wrote before its reply was cut at the output limit, and how often it has carried on from there.
+  let carried = '';
+  let continues = 0;
   // How much conversation fits: the model's own window when it is known, measured as the provider counts; otherwise a set size.
   let ratio = CHARS_PER_TOKEN;
   // The tokens that aren't the conversation (system prompt, tools), from the first count: left out of the ratio.
@@ -299,7 +309,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
         const sent = trimToolOutput(fitted, attempt > 0 ? Math.min(limit(), Math.round(sentChars * SHRINK)) : limit());
         sentChars = sizeOf(sent);
         deps.onContext?.(estimateTokens(sent), false);
-        reply = await deps.askModel(sent.map(wire), (text, reasoning) => show(text, reasoning));
+        reply = await deps.askModel(sent.map(wire), (text, reasoning) => show(carried + text, reasoning));
       } catch (error) {
         if (deps.signal.aborted) return { ...outcome, stopped: true };
         if (attempt > 0 || !isTooLong(error)) throw error;
@@ -317,12 +327,21 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
     if (reply.usage) outcome.usage = { input: (outcome.usage?.input ?? 0) + reply.usage.input, output: (outcome.usage?.output ?? 0) + reply.usage.output };
     if (reply.model) outcome.model = reply.model;
     const thought = reply.reasoning?.trim() ?? '';
-    if (deps.signal.aborted) return { ...outcome, stopped: true, text: reply.content, reasoning: thought };
+    // With what it wrote before a cut: the person sees one answer, and the first step after it keeps all of it.
+    const said = carried + reply.content;
+    if (deps.signal.aborted) return { ...outcome, stopped: true, text: said, reasoning: thought };
 
     if (reply.toolCalls.length === 0) {
-      show(reply.content, thought);
-      return { ...outcome, text: reply.content, reasoning: thought, sources: pickSources(read, found, reply.content) };
+      if (reply.cut && reply.content.trim() && continues < CONTINUES_ALLOWED) {
+        continues++;
+        carried = said;
+        messages.push({ role: 'assistant', content: reply.content }, { role: 'user', content: CARRY_ON, added: true });
+        continue;
+      }
+      show(said, thought);
+      return { ...outcome, text: said, reasoning: thought, sources: pickSources(read, found, said), ...(reply.cut ? { cut: true } : {}) };
     }
+    carried = '';
 
     // The echo of what the model asked for must carry valid JSON arguments, or the next request is refused.
     const calls: ToolCall[] = reply.toolCalls.map(call => ({ ...call, arguments: parseArguments(call.arguments) ? call.arguments || '{}' : '{}' }));
@@ -348,7 +367,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
 
     for (const [index, call] of reply.toolCalls.entries()) {
       const args = parseArguments(call.arguments);
-      const step: AgentStep = { id: call.id, tool: call.name, status: 'running', title: describeRunning(call.name, args ?? {}), startedAt: Date.now(), ...(index === 0 && thought ? { reasoning: thought } : {}), ...(index === 0 && reply.content.trim() ? { text: reply.content.trim() } : {}) };
+      const step: AgentStep = { id: call.id, tool: call.name, status: 'running', title: describeRunning(call.name, args ?? {}), startedAt: Date.now(), ...(index === 0 && thought ? { reasoning: thought } : {}), ...(index === 0 && said.trim() ? { text: said.trim() } : {}) };
       steps.push(step);
       show();
       const sameAsBefore = args !== null && `${call.name} ${JSON.stringify(args)}` === previous;
@@ -356,7 +375,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
       repeats = sameAsBefore && call.name !== 'command_output' ? repeats + 1 : 0;
       if (args !== null) previous = `${call.name} ${JSON.stringify(args)}`;
       const refused: ToolResult | null = args === null
-        ? { ok: false, text: 'The arguments weren’t valid JSON. Send them again as a JSON object.' }
+        ? { ok: false, text: reply.cut ? CUT_CALL : 'The arguments weren’t valid JSON. Send them again as a JSON object.' }
         : deps.signal.aborted ? { ok: false, text: 'Stopped by the user.', display: { kind: 'error' } }
           : repeats >= REPEATS_ALLOWED ? { ok: false, text: REPEATED, display: { kind: 'error' } } : null;
       // What a helper has done so far, in its step while it works.

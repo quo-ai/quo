@@ -22,6 +22,8 @@ const formatTokens = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000)
 /** The facts under a reply, each its own item (the model and where it ran are shown beside them). */
 export function replyFacts(message: Message): string[] {
   if (message.stopped) return ['Stopped'];
+  // The model's limit on one reply ended it: said first, so an answer that breaks off isn't taken for a whole one.
+  if (message.cut) return ['Stopped at the model’s output limit', ...replyFacts({ ...message, cut: false })];
   const steps = message.steps?.length ? plural(message.steps.length, 'step') : '';
   if (message.own) {
     // The exact model is in the name beside these facts (and its id in the tooltip), not repeated here.

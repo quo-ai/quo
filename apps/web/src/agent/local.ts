@@ -82,5 +82,5 @@ export async function askLocalAgentModel(
     }
     throw error;
   }
-  return { content: reply.content, toolCalls: reply.toolCalls, finish: reply.finish, charged: 0, balance: null };
+  return { content: reply.content, toolCalls: reply.toolCalls, finish: reply.finish, ...(reply.cut ? { cut: true } : {}), charged: 0, balance: null };
 }

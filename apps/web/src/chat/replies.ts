@@ -1,7 +1,7 @@
 import { AGENT_MAX_MESSAGES, CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
 import { runAgent, countChanges, CONTEXT_CHARS } from '../agent/loop';
 import { agentContextChars, askLocalAgentModel, prepareLocalAgent } from '../agent/local';
-import { askOwnAgentModel } from '../agent/own';
+import { AGENT_MAX_TOKENS, askOwnAgentModel } from '../agent/own';
 import { codeSettings } from '../codeSettings';
 import { askAgentModel } from '../agent/stream';
 import { MAX_REMOTE_IMAGES } from '../../shared/content';
@@ -19,11 +19,12 @@ import { localEngine } from '../engine/localEngine';
 import { listMemories, memoryPrompt } from '../memory/store';
 import { generateOwn } from '../providers/generate';
 import { CLAUDE_AGENT_MAX_MESSAGES, isClaudeAgent } from '../providers/claudeAgent';
-import type { OwnModel } from '../providers/ownModels';
+import { outputLimit, type OwnModel } from '../providers/ownModels';
 import { CLOUD_CONTEXT, type ModelChoice } from '../models';
 import { allowUserUrls, runWebTool } from '../web/run';
 import { buildContext } from './context';
 import { agentHistory } from '../agent/history';
+import { withDetails } from '../providers/details';
 import { loopTakesFiles } from '../agent/route';
 import { forModel, takesToolImages } from '../agent/toolImages';
 import { noteWebChange } from './webChange';
@@ -84,6 +85,11 @@ export function progress(update: ReplyTarget["update"], now: () => number = Date
 
 /** How much of a conversation to send a model: about 70% of its window, in characters, at most CONTEXT_CHARS (helpers, web chats, and Code mode when the window isn't known). */
 const contextChars = (model: OwnModel): number => Math.min(CONTEXT_CHARS, Math.round((model.contextTokens ?? 128_000) * 3 * 0.7));
+/**
+ * A model's window as Code mode may fill it: less the part of its reply that the loop's own reserve doesn't cover, where
+ * the provider is asked for a long reply (Anthropic counts the reply it may write against the window).
+ */
+const windowTokens = (model: OwnModel): number | undefined => (model.contextTokens ? model.contextTokens - Math.max(0, outputLimit(model, AGENT_MAX_TOKENS) - 8_000) : undefined);
 
 /** Code mode: the model works on the project with the desktop app's tools until it has nothing left to do. Returns how many files it changed. */
 export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoice, code: CodeSession | null, signal: AbortSignal, { prior, update, setStatus, onContext, chatId, thinking, steer }: ReplyTarget, folder?: (FolderOpener & { web?: boolean; webSessionId?: string })): Promise<number> {
@@ -135,7 +141,9 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       : choice.kind === 'local'
         ? (messages, onText) => askLocalAgentModel(choice.model, messages, options(onText, extra))
         : (messages, onText) => askAgentModel(choice.model.id, messages, options(onText, extra));
-  const windowChars = light ? FREE_CODE_CHARS * 0.85 : choice.kind === 'own' ? contextChars(choice.model) : choice.kind === 'local' ? agentContextChars((localEngine as { contextSize?: number | null }).contextSize ?? undefined) : undefined;
+  // A model saved before Quo read its provider's list learns its window first (providers/details.ts).
+  const own = choice.kind === 'own' ? await withDetails(choice.provider, choice.model) : null;
+  const windowChars = light ? FREE_CODE_CHARS * 0.85 : own ? contextChars(own) : choice.kind === 'local' ? agentContextChars((localEngine as { contextSize?: number | null }).contextSize ?? undefined) : undefined;
   let helperCost = 0;
   const seesPictures = takesToolImages(choice);
   const outcome = await runAgent(conversation, {
@@ -155,7 +163,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
         }),
     ...(windowChars ? { contextChars: windowChars } : {}),
     // A model whose window is known (the person's own key, Claude Agent) works until it is nearly full, as the provider counts it.
-    ...(choice.kind === 'own' && choice.model.contextTokens ? { contextTokens: choice.model.contextTokens } : {}),
+    ...(own && windowTokens(own) ? { contextTokens: windowTokens(own) } : {}),
     // Quo's server and the desktop app's Claude Agent take so many messages a request; the work is written up before then.
     ...(choice.kind === 'cloud' ? { maxMessages: AGENT_MAX_MESSAGES } : choice.kind === 'own' && isClaudeAgent(choice.provider) ? { maxMessages: CLAUDE_AGENT_MAX_MESSAGES } : {}),
     runTool: async (name, args, progress) => {
@@ -178,7 +186,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       const change = args.kind === 'change';
       const tools = change ? CHANGE_HELPER_TOOLS.filter(tool => active.tools.includes(tool)) : READ_ONLY_TOOLS;
       // Helpers keep the person's step limit ("No limit" is none for them too) and the model's window.
-      return runSubagent(args, { askModel: ask({ tools, role: change ? 'worker' : 'explore' }), tools, runTool: async (tool, toolArgs) => forModel(await active.run(tool, toolArgs), seesPictures), signal, contextChars: windowChars, ...(choice.kind === 'own' && choice.model.contextTokens ? { contextTokens: choice.model.contextTokens } : {}), maxSteps: maxSteps || Infinity, onCost: charged => (helperCost += charged), onProgress: progress });
+      return runSubagent(args, { askModel: ask({ tools, role: change ? 'worker' : 'explore' }), tools, runTool: async (tool, toolArgs) => forModel(await active.run(tool, toolArgs), seesPictures), signal, contextChars: windowChars, ...(own && windowTokens(own) ? { contextTokens: windowTokens(own) } : {}), maxSteps: maxSteps || Infinity, onCost: charged => (helperCost += charged), onProgress: progress });
     },
     onUpdate: progress(update),
     onContext,
@@ -192,6 +200,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
     steps: settleSteps(outcome.steps),
     sources: outcome.sources.length ? outcome.sources : undefined,
     stopped: outcome.stopped || undefined,
+    cut: outcome.cut || undefined,
     ...(choice.kind === 'cloud' ? { charged: Math.round((outcome.charged + helperCost) * 100) / 100 } : choice.kind === 'own' ? { usage: outcome.usage ?? undefined, served: outcome.model } : {}),
   }, true);
   return countChanges(outcome.steps);
@@ -247,7 +256,7 @@ export async function replyInCloud(choice: CloudChoice, thinking: ThinkLevel, { 
   });
   applyUsage(result);
   const steps = searches.finish(result.web === 'searched', result.stopped);
-  update({ content: result.content, reasoning: result.reasoning || undefined, stopped: result.stopped || undefined, charged: result.charged, steps, sources: result.sources.length ? result.sources : undefined, context: result.usage ? result.usage.input + result.usage.output : undefined }, true);
+  update({ content: result.content, reasoning: result.reasoning || undefined, stopped: result.stopped || undefined, cut: result.cut || undefined, charged: result.charged, steps, sources: result.sources.length ? result.sources : undefined, context: result.usage ? result.usage.input + result.usage.output : undefined }, true);
   return result.web;
 }
 
@@ -265,7 +274,7 @@ export async function replyOwn(choice: OwnChoice, { prior, update, setStatus, si
     update({ content, reasoning, ...(settled ?? named ? { steps: settled ?? named! } : {}) }, false);
   }, { ...options, signal });
   const steps = searches.finish(false, result.stopped);
-  update({ content: result.content, reasoning: result.reasoning || undefined, stopped: result.stopped || undefined, usage: result.usage ?? undefined, served: result.model, steps, sources: result.sources.length ? result.sources : undefined, context: result.usage ? result.usage.input + result.usage.output : undefined }, true);
+  update({ content: result.content, reasoning: result.reasoning || undefined, stopped: result.stopped || undefined, cut: result.cut || undefined, usage: result.usage ?? undefined, served: result.model, steps, sources: result.sources.length ? result.sources : undefined, context: result.usage ? result.usage.input + result.usage.output : undefined }, true);
 }
 
 export async function replyOffline(choice: LocalChoice, thinking: boolean, { prior, update, setStatus }: ReplyTarget): Promise<void> {

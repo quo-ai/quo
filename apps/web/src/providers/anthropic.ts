@@ -87,6 +87,8 @@ interface Usage {
 }
 
 const FINISH: Record<string, string> = { tool_use: 'tool_calls', end_turn: 'stop', stop_sequence: 'stop', max_tokens: 'length' };
+/** The efforts Anthropic's `output_config.effort` takes (a model's list says which of them it has: providers/listing.ts). */
+const EFFORTS: string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export const anthropic: Adapter = {
   path: '/messages',
@@ -101,6 +103,10 @@ export const anthropic: Adapter = {
       model: request.model,
       max_tokens: request.maxTokens,
       stream: true,
+      // The model decides how much to think, and a summary of it comes back to show. Not with tools of ours: thinking
+      // across tool calls has to be sent back as it came, which the loop doesn't do.
+      ...(request.adaptive && !request.tools?.length ? { thinking: { type: 'adaptive', display: 'summarized' } } : {}),
+      ...(request.effort && EFFORTS.includes(request.effort) ? { output_config: { effort: request.effort } } : {}),
       ...(system ? { system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] } : {}),
       messages: turns,
       ...(request.tools?.length || request.webSearch
@@ -172,6 +178,7 @@ export const anthropic: Adapter = {
         case 'message_delta':
           counted(event.usage);
           if (event.delta?.stop_reason) reply.finish = FINISH[event.delta.stop_reason] ?? event.delta.stop_reason;
+          if (event.delta?.stop_reason === 'max_tokens') reply.cut = true;
           break;
         case 'error': throw new ProviderError(502, 'provider_failed', `The provider stopped the reply: ${(event.error?.message ?? 'unknown error').slice(0, 200)}`, '');
       }

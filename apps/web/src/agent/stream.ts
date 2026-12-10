@@ -37,5 +37,7 @@ export async function askAgentModel(
       throw new ApiError(502, payload.error as string, payload.message as string);
     }
   });
+  // OpenRouter says `length` when the reply stopped at the model's output limit.
+  if (reply.finish === 'length') reply.cut = true;
   return reply;
 }

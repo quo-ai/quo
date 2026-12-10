@@ -55,6 +55,8 @@ export interface StepReply {
   reasoning?: string;
   toolCalls: ToolCall[];
   finish: string | null;
+  /** The reply stopped at the model's output limit (also in the middle of a tool call): the loop carries on from there. */
+  cut?: boolean;
   charged: number;
   balance: number | null;
   /** Tokens used, when the provider says (models reached with the user's own key). */

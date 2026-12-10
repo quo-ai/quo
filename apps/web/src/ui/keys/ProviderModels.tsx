@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { Check, Code2, Plus, X } from 'lucide-react';
 import { agentBridge } from '../../native';
+import { detailsOf } from '../../providers/details';
 import type { ListedModel } from '../../providers/listing';
 import { addOwnModel, removeOwnModel, setOwnModelAgent, useOwnModels } from '../../providers/ownModels';
 import type { ProviderInfo } from '../../providers/registry';
@@ -74,7 +75,7 @@ export function ProviderModels({ provider, listed, loading, problem, selectedKey
             {matches.slice(0, SHOWN).map((model, index, shown) => (
               <Fragment key={model.id}>
                 {model.group && model.group !== shown[index - 1]?.group && <div className="popover-section">{model.group}</div>}
-                <button type="button" className="menu-item press" title={model.name !== model.id ? model.id : undefined} onClick={() => addOwnModel(provider, model.id, { name: model.name, contextTokens: model.contextTokens, agent: model.tools, thinking: model.thinking, thinkingHints: model.thinkingHints, thinkingDefault: model.thinkingDefault })}>
+                <button type="button" className="menu-item press" title={model.name !== model.id ? model.id : undefined} onClick={() => addOwnModel(provider, model.id, { ...detailsOf(model), name: model.name, agent: model.tools })}>
                   <span className="grow">
                     <span className="title">{model.name}</span>
                     {/* The provider's own id is in the tooltip, not joined to the description. */}
