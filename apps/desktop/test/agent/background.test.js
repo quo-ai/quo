@@ -75,7 +75,8 @@ describe('background commands', () => {
     assert.equal(fourth.ok, false);
     assert.match(fourth.text, /already running/);
     await s.callTool('stop_command', { id: 'bg1' });
-    await sleep(200);
+    // Stopping takes a moment, longer on Windows and on a busy computer (taskkill ends the whole process tree): wait until it has.
+    for (let i = 0; i < 50 && !/stopped/.test((await s.callTool('command_output', { id: 'bg1' })).text); i++) await sleep(100);
     assert.equal((await s.callTool('run_command', { command: ticker + ' y', background: true })).ok, true);
   });
 
