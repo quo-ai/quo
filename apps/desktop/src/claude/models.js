@@ -6,9 +6,10 @@
  * "not found" for a model it doesn't know and gives each one's window, so a retired entry simply drops out, and a newer
  * model still appears through the short names, whose exact model Claude Code reports.
  *
- * How each model thinks, as Claude Code runs it (read from Claude Code 2.1.303's own model table): the efforts it takes,
- * the effort Claude Code uses when none is chosen, and whether thinking can be turned off (`rejects_disabled_thinking`
- * models can't). Claude Code reports the efforts of its own rows itself; those win. Add new models here.
+ * How each model thinks, as Claude Code runs it: the efforts it takes, the effort Claude Code uses when none is chosen,
+ * and whether thinking can be turned off. Claude Code reports the efforts of its own rows itself; those win. Add new
+ * models here: test/claude/live.test.js runs every row through the SDK's own Claude Code and fails when a default or
+ * the off switch is not what Claude Code really sends, or when one of its short names stands for a model not listed.
  */
 
 const ALL = ['low', 'medium', 'high', 'xhigh', 'max'];

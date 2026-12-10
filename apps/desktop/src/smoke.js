@@ -7,6 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
 const { inFlatpak } = require('./flatpak');
+const { claudeAgentOffered } = require('./claude/release');
+const { loadSdk } = require('./claude/sdk');
 
 const TIMEOUT_MS = 90_000;
 
@@ -168,8 +170,12 @@ async function runSmoke(createWindow, webRoot) {
         probeWindow.destroy();
       }
     })();
+    // Claude Agent: the SDK's one code file is all of the SDK a build carries, so it must load by itself there. Starts nothing.
+    result.claudeSdk = claudeAgentOffered(app.isPackaged)
+      ? await loadSdk().then(sdk => typeof sdk.query === 'function' && typeof sdk.deleteSession === 'function', error => String(error?.message ?? error).slice(0, 160))
+      : null;
     if (inFlatpak()) result.hostCommands = await checkHostCommands().catch(error => String(error?.message ?? error).slice(0, 200));
-    const ok = (result.link === undefined || result.link === true) && (result.hostCommands === undefined || result.hostCommands === true) && result.documents.pdf === true && result.documents.docx === true && result.approvalPage === true && result.desktop?.toolServers === true &&
+    const ok = (result.link === undefined || result.link === true) && (result.hostCommands === undefined || result.hostCommands === true) && (result.claudeSdk === null || result.claudeSdk === true) && result.documents.pdf === true && result.documents.docx === true && result.approvalPage === true && result.desktop?.toolServers === true &&
       result.crossOriginIsolated && result.sab === 'function' && result.jspi && result.rendered && result.opfs &&
       /Quo/.test(result.title) &&
       result.desktop?.platform === process.platform && result.desktop?.version === app.getVersion() &&
