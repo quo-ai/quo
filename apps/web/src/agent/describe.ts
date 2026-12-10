@@ -69,7 +69,10 @@ export function describeDone(tool: string, args: Args, result: ToolResult): Pick
     case 'opened': return { status: 'done', title: `Opened ${clip(text(display.target), 60)} in your browser` };
     case 'folder': return { status: 'done', title: display.created ? `Made the folder ${text(display.name)}` : `Working in ${text(display.name)}` };
     case 'folder_none': return { status: 'done', title: 'No folder chosen' };
-    case 'background': return { status: 'done', title: `Started ${clip(text(display.command), 50)} in the background (${text(display.id)})` };
+    // `after`: it began as an ordinary command and was still running at its time limit, so it carries on in the background.
+    case 'background': return typeof display.after === 'number'
+      ? { status: 'done', title: `Still running after ${display.after}s, now in the background (${text(display.id)}): ${clip(text(display.command), 40)}`, detail: text(display.output) ? { kind: 'output', body: text(display.output) } : undefined }
+      : { status: 'done', title: `Started ${clip(text(display.command), 50)} in the background (${text(display.id)})` };
     case 'background_output': return { status: 'done', title: `${text(display.id)} ${text(display.state)}: ${clip(text(display.command), 40)}`, detail: text(display.output) ? { kind: 'output', body: text(display.output) } : undefined };
     case 'background_stop': return { status: 'done', title: `Stopped ${text(display.id)}: ${clip(text(display.command), 50)}` };
     case 'task': {

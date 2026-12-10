@@ -75,4 +75,12 @@ const DESCRIPTIONS = {
   },
 };
 
-module.exports = { LEVELS, isRiskyCommand, needsAsking, DESCRIPTIONS };
+/**
+ * Whether a command that is still running at its time limit may carry on in the background (background.js: adopt), which
+ * otherwise starts nothing without the person's yes. Only a command they approved: asked about now, remembered for the
+ * session, or let through by their approval level. A command that ran unasked only because it was recognised as
+ * read-only (commands.js) is stopped at its limit, as it always was.
+ */
+const staysPastLimit = ({ asked, unasked, remembered }) => Boolean(asked || unasked || remembered);
+
+module.exports = { LEVELS, isRiskyCommand, needsAsking, staysPastLimit, DESCRIPTIONS };

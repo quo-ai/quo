@@ -38,10 +38,27 @@ class BackgroundCommands {
 
   start(command) {
     this.assertRoom();
-    const id = `bg${this.next++}`;
     const safeEnv = process.platform === 'win32' ? { ...scrubbedEnv(this.env), NoDefaultCurrentDirectoryInExePath: '1' } : scrubbedEnv(this.env);
     const options = { cwd: this.cwd, env: safeEnv, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] };
     const child = inFlatpak() ? spawn(...forProject('/bin/sh', ['-c', command], options)) : spawn(command, { shell: true, ...options });
+    return { id: this.track(child, command).id, pid: child.pid };
+  }
+
+  /**
+   * Takes over a command that is still running at its time limit (exec.js: adopt), so a long build or test run finishes
+   * instead of being killed. Only ever a command the person approved (session.js decides): it was started by the same
+   * code with the same scrubbed environment, and from here it is on this leash like any other (the limit on how many,
+   * the hour, the end of the session). What it printed before stays with the call that started it; reading starts from
+   * what comes after. Returns its id, or null when there is no room or it has already ended (it is then stopped as before).
+   */
+  adopt({ child, command }) {
+    if (this.running >= MAX_RUNNING || !child?.pid || child.exitCode !== null || child.signalCode !== null) return null;
+    return this.track(child, command).id;
+  }
+
+  /** Listens to a running command from here on: what it prints, when it ends, and the hour it may run. */
+  track(child, command) {
+    const id = `bg${this.next++}`;
     const job = { id, command, child, status: 'running', exitCode: null, buffer: '', dropped: 0, total: 0, read: 0, waiters: new Set(), stoppedByUs: false };
     const wake = () => {
       for (const waiter of job.waiters) waiter();
@@ -73,7 +90,7 @@ class BackgroundCommands {
       wake();
     });
     this.jobs.set(id, job);
-    return { id, pid: child.pid };
+    return job;
   }
 
   get(id) {

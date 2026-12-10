@@ -125,13 +125,14 @@ describe('a session', () => {
     assert.ok(!result.text.includes('hunter2'));
   });
 
-  it('stops a command that runs too long', async () => {
+  it('ends its wait for a command that runs too long (which then carries on in the background: pastLimit.test.js)', async () => {
     const s = session(temp(), ['once']);
     const started = Date.now();
     const result = await s.callTool('run_command', { command: node(`setTimeout(() => {}, 60000)`), timeout_seconds: 1 });
-    assert.equal(result.display.timedOut, true);
-    assert.match(result.text, /timed out after 1s/);
+    assert.equal(result.ok, true);
+    assert.match(result.text, /still running after 1s/);
     assert.ok(Date.now() - started < 15000);
+    s.close();
   });
 
   it('stops a command when the turn is stopped', async () => {

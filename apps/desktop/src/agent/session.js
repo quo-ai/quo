@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const files = require('./files');
 const { hideSecretDiffs, isReadOnlyCommand } = require('./commands');
-const { LEVELS, needsAsking } = require('./autonomy');
+const { LEVELS, needsAsking, staysPastLimit } = require('./autonomy');
 const { runCommand } = require('./exec');
 const commits = require('./commit');
 const pushes = require('./push');
@@ -275,6 +275,9 @@ class AgentSession {
     const readOnly = !background && this.autoReadOnly && isReadOnlyCommand(command);
     const unasked = !needsAsking(this.autonomy, 'command', { command }); // the person's approval level (autonomy.js)
     let answer = readOnly || unasked || this.allowedCommands.has(command) ? 'once' : 'ask';
+    // May carry on in the background when its time is up: only a command the person approved, now, for this session or
+    // by their approval level. Never one that ran unasked just because it was recognised as read-only (autonomy.js).
+    const mayStay = staysPastLimit({ asked: answer === 'ask', unasked, remembered: this.allowedCommands.has(command) });
     if (answer === 'ask') {
       answer = await this.approve({
         kind: 'command',
@@ -291,7 +294,11 @@ class AgentSession {
       const started = this.background.start(command);
       return { ok: true, text: `Started in the background as ${started.id}. Read what it prints with command_output (id "${started.id}"), stop it with stop_command.`, display: { kind: 'background', id: started.id, command } };
     }
-    const result = await runCommand({ command, cwd: this.rootReal, env: scrubbedEnv(this.env), timeoutMs, signal, ...(this.compact ? COMPACT_COMMAND : {}) });
+    const result = await runCommand({ command, cwd: this.rootReal, env: scrubbedEnv(this.env), timeoutMs, signal, ...(this.compact ? COMPACT_COMMAND : {}), ...(mayStay ? { adopt: running => this.background.adopt(running) } : {}) });
+    if (result.adopted) {
+      const text = redactSecrets(`$ ${command}\n${result.output.trimEnd() || '(no output yet)'}\n[still running after ${timeoutMs / 1000}s: it carries on in the background as ${result.adopted}. Read what it prints next with command_output (id "${result.adopted}"), stop it with stop_command.]`);
+      return { ok: true, text, display: { kind: 'background', id: result.adopted, command, after: timeoutMs / 1000, output: clip(redactSecrets(result.output.trimEnd()), 4000) } };
+    }
     const status = result.aborted ? 'was stopped' : result.timedOut ? `timed out after ${timeoutMs / 1000}s` : `exited with code ${result.exitCode ?? result.signal}`;
     const output = readOnly ? hideSecretDiffs(result.output) : result.output;
     const text = redactSecrets(`$ ${command}\n${output.trimEnd() || '(no output)'}\n[${status}]`);
