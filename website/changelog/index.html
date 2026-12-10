@@ -43,6 +43,29 @@
 <h1>What’s new in Quo</h1>
 <p class="meta">Last updated 7 December 2026. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>
 <p>Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (<code>desktop-v*</code> tags); the phone app has its own numbers. The format follows <a href="https://keepachangelog.com/en/1.0.0/">Keep a Changelog</a>.</p>
+<h2 id="desktop-1-9-0">Quo Desktop 1.9.0</h2>
+<p class="meta">2026-12-10</p>
+<h3>Added</h3>
+<ul>
+<li><strong>Goals in Code mode</strong> — <code>/goal the tests pass</code> keeps Quo working until the goal is met. After each reply Quo checks the goal against what was done and, if it isn't met, sends the model on with what is missing: five replies at most, with the goal shown above the message box. Stop pauses it, and so does a failed reply or opening another chat. Not for offline models or the free model.</li>
+<li><strong>Quo asks you instead of guessing</strong> — in Code mode a model that needs a decision asks one question and waits. The question shows above the message box with answers to click; you can also write your own or skip it. An answer is only words for the model: it approves nothing.</li>
+<li><strong>Tool servers on the web</strong> — an entry with a <code>"url"</code> in the tool servers file adds a server by its https address. Quo shows the whole address before it first connects, sends requests only there, and still asks before each tool is used. When a server needs a sign-in, it happens in your own browser, and Quo keeps it encrypted like an API key.</li>
+<li><strong>Diagrams</strong> — a Mermaid diagram in a reply is drawn, with its code one click away. It is drawn in a sealed frame that can reach neither the network nor the rest of Quo.</li>
+<li><strong>Save a chat as a file</strong> — the save button in the chat list, or <code>/export</code>, writes the chat as a Markdown file on your device.</li>
+<li><strong>Branch a chat</strong> — the branch button under a reply starts a new chat with everything up to that reply, in the same folder, so you can try another direction and keep the first.</li>
+<li><strong>A notification when a reply is ready</strong> — the desktop app tells you when a reply is done, couldn't be finished or has a question for you while Quo isn't the window in front. Settings → "Tell me when a reply is ready" turns it off.</li>
+<li><strong>Thinking levels with your own key</strong> — Anthropic and OpenRouter models reached with your own key offer the Thinking levels each model really has.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li><strong>Thinking is one line while it runs</strong> — "Thinking", the time so far and the newest line, instead of the whole text filling the screen. A click opens all of it.</li>
+<li><strong>Stop gives your message back</strong> — stopping before the model wrote anything puts your message, with its files, back in the message box to change and send again.</li>
+<li><strong>A long command keeps running</strong> — a command you approved that is still running at its time limit carries on in the background instead of being killed. The model gets what it printed so far and can read the rest later or stop it.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li><strong>Replies cut short with your own Anthropic key</strong> — every reply was held to 4,096 tokens (8,192 in Code mode), thinking included, so an answer could end early or come back empty. Quo now reads each model's real window and output limit from Anthropic. A reply that still reaches the limit says so, and Code mode carries on from where it stopped.</li>
+</ul>
 <h2 id="desktop-1-8-12">Quo Desktop 1.8.12</h2>
 <p class="meta">2026-12-10</p>
 <h3>Added</h3>

@@ -2,6 +2,26 @@
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Desktop 1.9.0] - 2026-12-10
+
+### Added
+- **Goals in Code mode** — `/goal the tests pass` keeps Quo working until the goal is met. After each reply Quo checks the goal against what was done and, if it isn't met, sends the model on with what is missing: five replies at most, with the goal shown above the message box. Stop pauses it, and so does a failed reply or opening another chat. Not for offline models or the free model.
+- **Quo asks you instead of guessing** — in Code mode a model that needs a decision asks one question and waits. The question shows above the message box with answers to click; you can also write your own or skip it. An answer is only words for the model: it approves nothing.
+- **Tool servers on the web** — an entry with a `"url"` in the tool servers file adds a server by its https address. Quo shows the whole address before it first connects, sends requests only there, and still asks before each tool is used. When a server needs a sign-in, it happens in your own browser, and Quo keeps it encrypted like an API key.
+- **Diagrams** — a Mermaid diagram in a reply is drawn, with its code one click away. It is drawn in a sealed frame that can reach neither the network nor the rest of Quo.
+- **Save a chat as a file** — the save button in the chat list, or `/export`, writes the chat as a Markdown file on your device.
+- **Branch a chat** — the branch button under a reply starts a new chat with everything up to that reply, in the same folder, so you can try another direction and keep the first.
+- **A notification when a reply is ready** — the desktop app tells you when a reply is done, couldn't be finished or has a question for you while Quo isn't the window in front. Settings → "Tell me when a reply is ready" turns it off.
+- **Thinking levels with your own key** — Anthropic and OpenRouter models reached with your own key offer the Thinking levels each model really has.
+
+### Changed
+- **Thinking is one line while it runs** — "Thinking", the time so far and the newest line, instead of the whole text filling the screen. A click opens all of it.
+- **Stop gives your message back** — stopping before the model wrote anything puts your message, with its files, back in the message box to change and send again.
+- **A long command keeps running** — a command you approved that is still running at its time limit carries on in the background instead of being killed. The model gets what it printed so far and can read the rest later or stop it.
+
+### Fixed
+- **Replies cut short with your own Anthropic key** — every reply was held to 4,096 tokens (8,192 in Code mode), thinking included, so an answer could end early or come back empty. Quo now reads each model's real window and output limit from Anthropic. A reply that still reaches the limit says so, and Code mode carries on from where it stopped.
+
 ## [Desktop 1.8.12] - 2026-12-10
 
 ### Added
