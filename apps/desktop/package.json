@@ -1,7 +1,7 @@
 {
   "name": "quo-desktop",
   "productName": "Quo",
-  "version": "1.8.11",
+  "version": "1.8.12",
   "private": true,
   "description": "Quo, private AI that runs on your computer and works offline.",
   "author": {

@@ -2,6 +2,15 @@
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Desktop 1.8.12] - 2026-12-10
+
+### Added
+- **Paste a screenshot** — Ctrl+V in the message box attaches a copied picture or file, like the attach button and drag and drop.
+- **Models look at pictures in your project** — in Code mode, Claude Agent and Anthropic models with your own key can open a PNG, JPEG, GIF or WebP in the folder and see it. Other models get its name and size and say they can't see it.
+
+### Fixed
+- **Code mode sees what you attach** — images and documents attached to a message never reached the model in Code mode. Documents now go as text to every model, and images go to Claude Agent and models reached with your own key. A message with files also stays in the chat's folder for those models.
+
 ## [Desktop 1.8.11] - 2026-12-07
 
 ### Added
