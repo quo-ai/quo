@@ -25,6 +25,7 @@ import { allowUserUrls, runWebTool } from '../web/run';
 import { buildContext } from './context';
 import { agentHistory } from '../agent/history';
 import { loopTakesFiles } from '../agent/route';
+import { forModel, takesToolImages } from '../agent/toolImages';
 import { noteWebChange } from './webChange';
 import { environmentFor, noteFor } from './environment';
 import type { Message } from './types';
@@ -136,6 +137,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
         : (messages, onText) => askAgentModel(choice.model.id, messages, options(onText, extra));
   const windowChars = light ? FREE_CODE_CHARS * 0.85 : choice.kind === 'own' ? contextChars(choice.model) : choice.kind === 'local' ? agentContextChars((localEngine as { contextSize?: number | null }).contextSize ?? undefined) : undefined;
   let helperCost = 0;
+  const seesPictures = takesToolImages(choice);
   const outcome = await runAgent(conversation, {
     signal,
     // No limit (0) runs until the model is done; the free model keeps its own small one (the server holds to it too).
@@ -169,13 +171,14 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       if (isToolServerTool(name)) return session ? session.run(name, args) : runToolServerTool(chatId ?? 'chat', name, args, signal);
       if (!session) return { ok: false, text: 'No folder is open yet. Call open_project first if the request needs the person’s files.', display: { kind: 'error' } };
       const active = session;
-      if (name !== TASK_TOOL) return active.run(name, args);
+      // A picture read_file looked at goes on only to a model that can see it (agent/toolImages.ts).
+      if (name !== TASK_TOOL) return forModel(await active.run(name, args), seesPictures);
       // A helper (agent/subagent.ts): one that looks reads only; one that makes a change has the session's editing tools
       // (none in plan mode), through this session, so its edits and commands are approved as the agent's are.
       const change = args.kind === 'change';
       const tools = change ? CHANGE_HELPER_TOOLS.filter(tool => active.tools.includes(tool)) : READ_ONLY_TOOLS;
       // Helpers keep the person's step limit ("No limit" is none for them too) and the model's window.
-      return runSubagent(args, { askModel: ask({ tools, role: change ? 'worker' : 'explore' }), tools, runTool: (tool, toolArgs) => active.run(tool, toolArgs), signal, contextChars: windowChars, ...(choice.kind === 'own' && choice.model.contextTokens ? { contextTokens: choice.model.contextTokens } : {}), maxSteps: maxSteps || Infinity, onCost: charged => (helperCost += charged), onProgress: progress });
+      return runSubagent(args, { askModel: ask({ tools, role: change ? 'worker' : 'explore' }), tools, runTool: async (tool, toolArgs) => forModel(await active.run(tool, toolArgs), seesPictures), signal, contextChars: windowChars, ...(choice.kind === 'own' && choice.model.contextTokens ? { contextTokens: choice.model.contextTokens } : {}), maxSteps: maxSteps || Infinity, onCost: charged => (helperCost += charged), onProgress: progress });
     },
     onUpdate: progress(update),
     onContext,

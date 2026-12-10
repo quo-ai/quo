@@ -27,7 +27,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   },
   {
     name: 'read_file',
-    description: 'Read a text file, with line numbers. PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx) and OpenDocument files are read as their text. It reads one page at a time; the result says how to read more. Use start_line and end_line to read a part. Secrets files (.env, keys, credentials) cannot be read.',
+    description: 'Read a text file, with line numbers. PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx) and OpenDocument files are read as their text. A picture (PNG, JPEG, GIF, WebP) is shown to you if you can see pictures here; the result says when you can’t. It reads one page at a time; the result says how to read more. Use start_line and end_line to read a part. Secrets files (.env, keys, credentials) cannot be read.',
     parameters: {
       type: 'object',
       properties: {

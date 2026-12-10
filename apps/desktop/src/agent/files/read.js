@@ -4,15 +4,28 @@ const fsp = require('node:fs/promises');
 const { AgentError, isSecretPath, looksBinary, redactSecrets, resolveInside } = require('../safety');
 const { LIMITS, clip, integer, limitOf, limitOutput, sha, sizeLabel } = require('./limits');
 const { documentKind, reader } = require('./documents');
+const { imageKind, MAX_IMAGE_BYTES } = require('./image');
 
 
-/** Reads part of a text file, with line numbers. */
+/** Reads part of a text file, with line numbers; a picture comes back as the picture. */
 async function readFile(ctx, { path: input, start_line: startLine, end_line: endLine } = {}) {
   if (!input) throw new AgentError('bad_args', 'read_file needs a path.');
   const { absolute, relative } = resolveInside(ctx.rootReal, input);
   if (isSecretPath(relative)) throw new AgentError('secret', `${relative} looks like a secrets file (keys, credentials or .env), so Quo doesn’t read it.`);
   const stat = await fsp.stat(absolute);
   if (stat.isDirectory()) throw new AgentError('not_file', `${relative} is a folder. Use list_directory.`);
+  // A picture is looked at, not read as lines (image.js). Never in a small session: its model can't see pictures.
+  const picture = imageKind(relative);
+  if (picture) {
+    if (stat.size > MAX_IMAGE_BYTES) throw new AgentError('too_large', `${relative} is ${sizeLabel(stat.size)}, too large to look at (the limit is ${sizeLabel(MAX_IMAGE_BYTES)}).`);
+    const bytes = await fsp.readFile(absolute);
+    if (!picture.matches(bytes)) throw new AgentError('binary', `${relative} is not a ${picture.label} picture, whatever its name says.`);
+    return {
+      text: `${relative} (${picture.label} picture, ${sizeLabel(stat.size)})`,
+      display: { kind: 'image', path: relative, size: stat.size },
+      ...(ctx.noImages ? {} : { image: `data:${picture.type};base64,${bytes.toString('base64')}` }),
+    };
+  }
   // A PDF, Word, PowerPoint, Excel or OpenDocument file is read as its text (documents.js), paged like any other file.
   const document = documentKind(relative);
   if (!document && stat.size > LIMITS.maxFileBytes) throw new AgentError('too_large', `${relative} is ${sizeLabel(stat.size)}, too large to read. Search inside it instead.`);

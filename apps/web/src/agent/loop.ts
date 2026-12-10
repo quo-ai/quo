@@ -120,13 +120,13 @@ export function trimToolOutput(messages: AgentMessage[], limit = CONTEXT_CHARS):
   for (const index of droppable) {
     if (left <= limit) break;
     const note = notes.get(index);
-    if (note) left -= Math.max(0, messages[index].content.length - note.length);
+    if (note) left -= Math.max(0, messageChars(messages[index]) - note.length);
     count++;
   }
   const out = new Set(droppable.slice(0, Math.min(droppable.length, Math.ceil(count / TRIM_RESULTS_STEP) * TRIM_RESULTS_STEP)));
   return messages.map((m, index) => {
     const note = notes.get(index);
-    return out.has(index) && note && m.role === 'tool' ? { ...m, content: note } : m;
+    return out.has(index) && note && m.role === 'tool' ? { role: 'tool', tool_call_id: m.tool_call_id, content: note } : m; // its picture goes with it
   });
 }
 
@@ -338,7 +338,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
       if (result.ok && result.display?.kind === 'fetch') addSource(read, result.display.url, result.display.title);
       if (result.ok && result.display?.kind === 'web_search' && Array.isArray(result.display.results)) for (const r of result.display.results as { url?: unknown; title?: unknown }[]) addSource(found, r?.url, r?.title);
       if (deps.signal.aborted) step.status = 'stopped';
-      messages.push({ role: 'tool', tool_call_id: call.id, content: result.text });
+      messages.push({ role: 'tool', tool_call_id: call.id, content: result.text, ...(result.image ? { images: [result.image] } : {}) });
       show();
     };
     const flush = async (): Promise<boolean> => {

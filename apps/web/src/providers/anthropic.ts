@@ -10,7 +10,7 @@ type Block =
   | { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }
   | { type: 'image'; source: { type: 'base64'; media_type: string; data: string }; cache_control?: { type: 'ephemeral' } }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
-  | { type: 'tool_result'; tool_use_id: string; content: string; cache_control?: { type: 'ephemeral' } };
+  | { type: 'tool_result'; tool_use_id: string; content: string | Block[]; cache_control?: { type: 'ephemeral' } };
 interface Turn {
   role: 'user' | 'assistant';
   content: Block[];
@@ -25,14 +25,22 @@ const inputOf = (raw: string): unknown => {
   }
 };
 
-/** A user message's text and images as Anthropic's blocks (an image is a data address the app made: shared/content.ts). */
+/** An image as Anthropic's block (a data address the app made: shared/content.ts), or nothing if it isn't one. */
+function imageBlock(url: string): Block[] {
+  const match = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(url);
+  return match ? [{ type: 'image', source: { type: 'base64', media_type: match[1], data: match[2] } }] : [];
+}
+
+/** A user message's text and images as Anthropic's blocks. */
 function userBlocks(content: MessageContent): Block[] {
   if (typeof content === 'string') return content.trim() ? [{ type: 'text', text: content }] : [];
-  return content.flatMap((part): Block[] => {
-    if (part.type === 'text') return part.text.trim() ? [{ type: 'text', text: part.text }] : [];
-    const match = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(part.image_url.url);
-    return match ? [{ type: 'image', source: { type: 'base64', media_type: match[1], data: match[2] } }] : [];
-  });
+  return content.flatMap((part): Block[] => (part.type === 'text' ? (part.text.trim() ? [{ type: 'text', text: part.text }] : []) : imageBlock(part.image_url.url)));
+}
+
+/** What a tool answered: its words, and after them any picture it looked at. */
+function resultContent(content: string, images: string[] = []): string | Block[] {
+  const pictures = images.flatMap(imageBlock);
+  return pictures.length ? [{ type: 'text', text: content || '(no output)' }, ...pictures] : content || '(no output)';
 }
 
 /**
@@ -57,7 +65,7 @@ export function convert(messages: WireMessage[]): { system: string; turns: Turn[
     } else if (message.role === 'assistant') {
       if (message.content.trim()) add('assistant', { type: 'text', text: message.content });
       for (const call of message.tool_calls ?? []) add('assistant', { type: 'tool_use', id: call.id, name: call.function.name, input: inputOf(call.function.arguments) });
-    } else add('user', { type: 'tool_result', tool_use_id: message.tool_call_id, content: message.content || '(no output)' });
+    } else add('user', { type: 'tool_result', tool_use_id: message.tool_call_id, content: resultContent(message.content, message.images) });
   }
   return { system: system.join('\n\n'), turns };
 }

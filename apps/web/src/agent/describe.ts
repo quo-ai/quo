@@ -61,6 +61,7 @@ export function describeDone(tool: string, args: Args, result: ToolResult): Pick
   switch (display.kind) {
     case 'list': return { status: 'done', title: `Looked in ${place(args)} (${plural(Number(display.entries ?? 0), 'item')})` };
     case 'read': return { status: 'done', title: `Read ${place(args)}, lines ${display.from}–${display.to} of ${display.total}` };
+    case 'image': return { status: 'done', title: `Looked at ${place(args)}` };
     case 'find': return { status: 'done', title: `Found ${plural(Number(display.matches ?? 0), 'file')} matching ${clip(text(display.pattern), 40)}` };
     case 'search': return { status: 'done', title: `Searched for “${clip(text(display.pattern), 40)}”: ${plural(Number(display.matches ?? 0), 'match')} in ${plural(Number(display.files ?? 0), 'file')}` };
     case 'edit': return { status: 'done', title: `Edited ${text(display.path)}  +${display.added} −${display.removed}`, detail: diffOf(display) };

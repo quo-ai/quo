@@ -99,3 +99,93 @@ describe('a long session', () => {
     expect(estimateTokens([{ role: 'user', content: '', images: [png(1)] }])).toBeGreaterThan(1500);
   });
 });
+
+// Pictures a tool looked at (read_file on an image in the project).
+const { forModel, takesToolImages, MAX_TOOL_IMAGES } = await import('../toolImages');
+const { wireMessages } = await import('../own');
+const { runAgent, trimToolOutput } = await import('../loop');
+const { convert } = await import('../../providers/anthropic');
+const { openai } = await import('../../providers/openai');
+const { describeDone } = await import('../describe');
+
+const looked = (image?: string) => ({ ok: true, text: 'shots/home.png (PNG picture, 240 KB)', display: { kind: 'image', path: 'shots/home.png' }, ...(image ? { image } : {}) });
+const small = async (url: string) => `${url}#small`;
+
+describe('a picture a tool looked at', () => {
+  it('goes on, made smaller, to a model that can see it', async () => {
+    expect(await forModel(looked(png(1)), true, small)).toMatchObject({ text: 'shots/home.png (PNG picture, 240 KB)', image: `${png(1)}#small` });
+  });
+
+  it('is kept from a model that can’t see it, which is told so', async () => {
+    const result = await forModel(looked(png(1)), false, small);
+    expect(result.image).toBeUndefined();
+    expect(result.text).toMatch(/can’t be shown to you here/);
+  });
+
+  it('says so when the desktop app sent no picture (an offline session) or it can’t be opened', async () => {
+    expect((await forModel(looked(), true, small)).text).toMatch(/can’t be shown/);
+    const broken = await forModel(looked(png(1)), true, async () => Promise.reject(new Error('bad')));
+    expect(broken.image).toBeUndefined();
+    expect(broken.text).toMatch(/could not be opened/);
+  });
+
+  it('leaves every other result alone', async () => {
+    const plain = { ok: true, text: 'a.ts (lines 1-2 of 2)', display: { kind: 'read' } };
+    expect(await forModel(plain, false, small)).toBe(plain);
+  });
+
+  it('is only for Claude Agent and Anthropic with the person’s own key', () => {
+    const own = (provider: object) => ({ kind: 'own', provider }) as never;
+    expect(takesToolImages(own(CLAUDE_AGENT))).toBe(true);
+    expect(takesToolImages(own({ id: 'anthropic', protocol: 'anthropic' }))).toBe(true);
+    expect(takesToolImages(own({ id: 'openrouter', protocol: 'openai' }))).toBe(false);
+    expect(takesToolImages({ kind: 'cloud' } as never)).toBe(false);
+    expect(takesToolImages({ kind: 'local' } as never)).toBe(false);
+  });
+
+  it('rides on the tool’s result in the conversation, and is counted in its size', async () => {
+    let asked = 0;
+    const seen: AgentMessage[][] = [];
+    await runAgent([{ role: 'user', content: 'What is in the screenshot?' }], {
+      signal: new AbortController().signal,
+      maxSteps: 5,
+      askModel: async messages => {
+        seen.push(messages);
+        return asked++ === 0 ? { content: '', toolCalls: [{ id: 'c1', name: 'read_file', arguments: '{"path":"shots/home.png"}' }], finish: 'tool_calls', charged: 0, balance: null } : { content: 'A login page.', toolCalls: [], finish: 'stop', charged: 0, balance: null };
+      },
+      runTool: async () => looked(png(1)),
+      onUpdate: () => {},
+    });
+    expect(seen[1].at(-1)).toEqual({ role: 'tool', tool_call_id: 'c1', content: 'shots/home.png (PNG picture, 240 KB)', images: [png(1)] });
+    expect(estimateTokens(seen[1])).toBeGreaterThan(1600);
+  });
+
+  it('is dropped with its result when old results are left out to save space', () => {
+    const calls = (n: number): AgentMessage[] => Array.from({ length: n }, (_, i) => [{ role: 'assistant' as const, content: '', tool_calls: [{ id: `c${i}`, type: 'function' as const, function: { name: 'read_file', arguments: `{"path":"f${i}.png"}` } }] }, { role: 'tool' as const, tool_call_id: `c${i}`, content: `f${i}.png`, images: [png(i)] }]).flat();
+    const trimmed = trimToolOutput([{ role: 'user', content: 'go' }, ...calls(20)], 20_000);
+    const first = trimmed[2] as Extract<AgentMessage, { role: 'tool' }>;
+    expect(first.content).toMatch(/left out/i);
+    expect(first.images).toBeUndefined();
+    expect((trimmed.at(-1) as Extract<AgentMessage, { role: 'tool' }>).images).toEqual([png(19)]);
+  });
+
+  it('is sent only where the format carries it, the newest few, with older results keeping their words', () => {
+    const results: AgentMessage[] = Array.from({ length: MAX_TOOL_IMAGES + 2 }, (_, i) => ({ role: 'tool', tool_call_id: `c${i}`, content: `f${i}.png`, images: [png(i)] }));
+    const sentOn = wireMessages(results, true) as { content: string; images?: string[] }[];
+    expect(sentOn.map(m => m.images?.length ?? 0)).toEqual([0, 0, 1, 1, 1, 1]);
+    expect(sentOn[0].content).toBe('f0.png');
+    expect(wireMessages(results, false).every(m => !('images' in m))).toBe(true);
+  });
+
+  it('becomes an image block in Anthropic’s tool result, and never reaches an OpenAI-style request', () => {
+    const messages = [{ role: 'user' as const, content: 'Look' }, { role: 'assistant' as const, content: '', tool_calls: [{ id: 'c1', type: 'function' as const, function: { name: 'read_file', arguments: '{}' } }] }, { role: 'tool' as const, tool_call_id: 'c1', content: 'home.png', images: [png(1)] }];
+    const { turns } = convert(messages);
+    expect(turns[2].content[0]).toEqual({ type: 'tool_result', tool_use_id: 'c1', content: [{ type: 'text', text: 'home.png' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png(1).split(',')[1] } }] });
+    const body = openai.body({ model: 'm', maxTokens: 100, messages }, false) as { messages: object[] };
+    expect(body.messages[2]).toEqual({ role: 'tool', tool_call_id: 'c1', content: 'home.png' });
+  });
+
+  it('shows in the chat as a picture that was looked at', () => {
+    expect(describeDone('read_file', { path: 'shots/home.png' }, looked())).toMatchObject({ status: 'done', title: 'Looked at shots/home.png' });
+  });
+});

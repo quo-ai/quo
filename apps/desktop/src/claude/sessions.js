@@ -124,7 +124,7 @@ class ClaudeSessions {
       if (plan?.kind === 'results') {
         const extra = rest.slice(plan.end);
         if (extra.length) entry.session.addUser(contentFor(extra));
-        for (let i = plan.start; i < plan.end; i++) entry.pending.resolve(rest[i].tool_call_id, rest[i].content);
+        for (let i = plan.start; i < plan.end; i++) entry.pending.resolve(rest[i].tool_call_id, rest[i].content, false, rest[i].images);
       } else entry.session.begin(contentFor(rest.slice(plan?.start ?? 0)));
 
       const reply = await readReply(entry.session, { tools: entry.tools, pending: entry.pending, onUpdate });

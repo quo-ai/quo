@@ -20,6 +20,7 @@ const EFFORTS = ['off', 'auto', 'quick', 'deep', 'low', 'medium', 'high', 'xhigh
 const IMAGE_DATA_URL = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
 const MAX_IMAGE_CHARS = 1_500_000;
 const MAX_IMAGES = 8;
+const MAX_TOOL_IMAGES = 4; // in one tool result
 
 const bad = () => new ClaudeError('bad_request', 'That request isn’t valid.');
 const isText = value => typeof value === 'string';
@@ -42,7 +43,9 @@ function message(raw) {
   if (raw.role === 'system' || raw.role === 'user') return { role: raw.role, content: raw.content };
   if (raw.role === 'tool') {
     if (!isText(raw.tool_call_id) || !CALL_ID.test(raw.tool_call_id)) throw bad();
-    return { role: 'tool', tool_call_id: raw.tool_call_id, content: raw.content };
+    // Pictures a tool looked at (read_file on an image in the project): data addresses only, as for the person's own.
+    if (raw.images !== undefined && (!Array.isArray(raw.images) || raw.images.length > MAX_TOOL_IMAGES || raw.images.some(url => !isText(url) || url.length > MAX_IMAGE_CHARS || !IMAGE_DATA_URL.test(url)))) throw bad();
+    return { role: 'tool', tool_call_id: raw.tool_call_id, content: raw.content, ...(raw.images?.length ? { images: [...raw.images] } : {}) };
   }
   if (raw.role !== 'assistant') throw bad();
   if (raw.tool_calls === undefined) return { role: 'assistant', content: raw.content };
@@ -68,7 +71,7 @@ function checkRequest(raw) {
   const messages = raw.messages.map(message);
   const tools = (raw.tools ?? []).map(tool);
   if (new Set(tools.map(t => t.name)).size !== tools.length) throw bad();
-  if (messages.reduce((sum, m) => sum + (Array.isArray(m.content) ? m.content.filter(part => part.type === 'image_url').length : 0), 0) > MAX_IMAGES) throw new ClaudeError('too_large', `Send up to ${MAX_IMAGES} images at a time.`);
+  if (messages.reduce((sum, m) => sum + (Array.isArray(m.content) ? m.content.filter(part => part.type === 'image_url').length : 0) + (m.images?.length ?? 0), 0) > MAX_IMAGES) throw new ClaudeError('too_large', `Send up to ${MAX_IMAGES} images at a time.`);
   if (JSON.stringify(messages).length + JSON.stringify(tools).length > LIMITS.maxBytes) throw new ClaudeError('too_large', 'That conversation is too large to send.');
   if (raw.effort !== undefined && !EFFORTS.includes(raw.effort)) throw bad();
   if (raw.oneOff !== undefined && typeof raw.oneOff !== 'boolean') throw bad();

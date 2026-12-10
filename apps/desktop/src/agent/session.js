@@ -40,7 +40,7 @@ const CHANGING_TOOLS = new Set(['edit_file', 'write_file', 'run_command', 'git_c
 const PLAN_MODE = 'Plan mode is on, so nothing can be changed or run. Describe the plan instead, and the user can switch it off to carry it out.';
 const COMMAND_CHARS = 4000;
 // What a small context window can afford for one tool result (about 4,000 tokens at most).
-const COMPACT_LIMITS = { readLines: 150, outputChars: 10_000, listEntries: 120, findResults: 80, searchResults: 40 };
+const COMPACT_LIMITS = { readLines: 150, outputChars: 10_000, listEntries: 120, findResults: 80, searchResults: 40, noImages: true }; // noImages: an offline model can't see a picture, so its bytes aren't read
 const COMPACT_COMMAND = { headChars: 2500, tailChars: 5000 };
 const PREVIEW_LINES = 30;
 
@@ -387,7 +387,8 @@ class AgentSession {
   }
 }
 
-const ok = result => ({ ok: true, text: result.text, display: result.display });
+// `image`: a picture read_file looked at (files/image.js), for the page to hand to a model that can see it.
+const ok = result => ({ ok: true, text: result.text, display: result.display, ...(result.image ? { image: result.image } : {}) });
 const fail = (code, message, display) => ({ ok: false, text: message, display: display ?? { kind: 'error', code } });
 
 module.exports = { AgentSession, TOOL_NAMES, PLAN_TOOLS };

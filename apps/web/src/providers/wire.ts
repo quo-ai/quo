@@ -14,7 +14,7 @@ export type WireMessage =
   | { role: 'system'; content: string }
   | { role: 'user'; content: MessageContent }
   | { role: 'assistant'; content: string; tool_calls?: WireToolCall[] }
-  | { role: 'tool'; tool_call_id: string; content: string };
+  | { role: 'tool'; tool_call_id: string; content: string; /** Pictures the tool looked at: Anthropic's format and Claude Agent carry them, the others leave them out. */ images?: string[] };
 
 export interface WireTool {
   type: 'function';

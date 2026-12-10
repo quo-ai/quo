@@ -26,6 +26,8 @@ export interface ToolResult {
   text: string;
   /** A little structure for the chat view. */
   display?: Record<string, unknown> & { kind?: string };
+  /** A picture the tool looked at (read_file on an image), as a data address: only for a model that can see it (agent/toolImages.ts). */
+  image?: string;
 }
 
 export interface ToolCall {
@@ -45,7 +47,7 @@ export type AgentMessage =
       images?: string[];
     }
   | { role: 'assistant'; content: string; tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[] }
-  | { role: 'tool'; tool_call_id: string; content: string };
+  | { role: 'tool'; tool_call_id: string; content: string; /** Pictures the tool looked at, for models that can see them. */ images?: string[] };
 
 export interface StepReply {
   content: string;
@@ -68,4 +70,4 @@ export const IMAGE_CHARS = IMAGE_TOKENS * 3.5;
 export const messageChars = (m: AgentMessage): number =>
   m.content.length +
   (m.role === 'assistant' ? (m.tool_calls ?? []).reduce((sum, call) => sum + call.function.arguments.length, 0) : 0) +
-  (m.role === 'user' ? (m.images?.length ?? 0) * IMAGE_CHARS : 0);
+  (m.role === 'assistant' ? 0 : (m.images?.length ?? 0) * IMAGE_CHARS);

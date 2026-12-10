@@ -50,10 +50,15 @@ class PendingTools {
     return result;
   }
 
-  resolve(id, text, isError = false) {
+  /** `images`: pictures the tool looked at, as data addresses validate.js checked: they go to Claude with the words. */
+  resolve(id, text, isError = false, images = []) {
     const call = this.calls.get(id);
     if (!call) throw new Error('No tool call is waiting with that id.');
-    call.resolve({ content: [{ type: 'text', text: text || '(no output)' }], isError });
+    const pictures = images.flatMap(url => {
+      const match = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(url);
+      return match ? [{ type: 'image', data: match[2], mimeType: match[1] }] : [];
+    });
+    call.resolve({ content: [{ type: 'text', text: text || '(no output)' }, ...pictures], isError });
   }
 
   /** Answers every waiting call as stopped. Only once the turn is interrupted, or Claude would carry on with it. */

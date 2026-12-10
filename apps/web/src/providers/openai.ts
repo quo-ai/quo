@@ -5,7 +5,9 @@ import type { Adapter, ChatReply, ChatRequest, WireMessage } from './wire';
 
 /** OpenAI's chat completions format, which most providers (and local servers) copy. */
 
-const toApi = (message: WireMessage) => (message.role === 'assistant' && message.tool_calls?.length ? { ...message, content: message.content || null } : message);
+// A tool result is words only in this format: a picture it carried is left out.
+const toApi = (message: WireMessage) =>
+  message.role === 'assistant' && message.tool_calls?.length ? { ...message, content: message.content || null } : message.role === 'tool' ? { role: message.role, tool_call_id: message.tool_call_id, content: message.content } : message;
 
 interface Chunk {
   choices?: { delta?: { content?: unknown; reasoning_content?: unknown; reasoning?: unknown; reasoning_details?: unknown; annotations?: unknown; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: unknown } }[] }; finish_reason?: string | null }[];

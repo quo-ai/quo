@@ -24,11 +24,12 @@ const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(
 const isImage = (file: File) => file.type.startsWith('image/');
 const isText = (file: File) => file.type.startsWith('text/') || TEXT_PATTERN.test(file.name);
 
-async function readImage(file: File): Promise<Pick<Attachment, 'dataUrl' | 'width' | 'height'>> {
-  const bitmap = await createImageBitmap(file).catch(() => {
+/** A picture as a JPEG no longer than `maxSide` on its long side: small enough to send, and without what the file carried besides the picture. */
+export async function shrinkImage(source: Blob, maxSide = MAX_IMAGE_SIDE, quality = 0.85): Promise<Pick<Attachment, 'dataUrl' | 'width' | 'height'>> {
+  const bitmap = await createImageBitmap(source).catch(() => {
     throw new AttachmentError('That image format isn’t supported. Try a JPEG or PNG.');
   });
-  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
   const canvas = document.createElement('canvas');
@@ -39,8 +40,10 @@ async function readImage(file: File): Promise<Pick<Attachment, 'dataUrl' | 'widt
   context.fillRect(0, 0, width, height);
   context.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
-  return { dataUrl: canvas.toDataURL('image/jpeg', 0.85), width, height };
+  return { dataUrl: canvas.toDataURL('image/jpeg', quality), width, height };
 }
+
+const readImage = (file: File) => shrinkImage(file);
 
 async function readPdf(file: File): Promise<string> {
   // Loaded only when a PDF is attached: it's a sizeable library.

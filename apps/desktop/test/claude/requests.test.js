@@ -111,3 +111,36 @@ test('attached images: only data addresses of images reach Claude Code, as image
   assert.match(note.text, /\[An image was attached here\.\]/);
   assert.equal(note.text.includes('AAAA'), false);
 });
+
+test('pictures a tool looked at: only data addresses of images, a few, and they go to Claude Code with the result', async () => {
+  const image = 'data:image/jpeg;base64,' + 'A'.repeat(40);
+  const turn = images => [{ role: 'user', content: 'look' }, { role: 'assistant', content: '', tool_calls: [{ id: 'toolu_1', type: 'function', function: { name: 'read_file', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'toolu_1', content: 'home.png', images }];
+  assert.deepEqual(checkRequest(valid({ messages: turn([image]) })).messages[2], { role: 'tool', tool_call_id: 'toolu_1', content: 'home.png', images: [image] });
+  assert.equal('images' in checkRequest(valid({ messages: turn([]) })).messages[2], false);
+  for (const url of ['https://example.com/cat.jpg', 'data:text/html;base64,PGgx', 'file:///etc/passwd', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,not base64!', 7, null]) refused(valid({ messages: turn([url]) }));
+  refused(valid({ messages: turn('data:image/jpeg;base64,AAAA') }));
+  refused(valid({ messages: turn(Array.from({ length: 5 }, () => image)) }));
+  refused(valid({ messages: turn(['data:image/jpeg;base64,' + 'A'.repeat(1_500_000)]) }));
+  // With the person's own images, never more than the request's limit.
+  const five = { role: 'user', content: [...Array.from({ length: 5 }, () => ({ type: 'image_url', image_url: { url: image } })), { type: 'text', text: 'and these' }] };
+  refused(valid({ messages: [five, ...turn([image, image, image, image]).slice(1)] }));
+  // A picture on any other kind of message is dropped, not passed on.
+  assert.equal('images' in checkRequest(valid({ messages: [{ role: 'user', content: 'hi', images: [image] }] })).messages[0], false);
+
+  const pending = new PendingTools();
+  const { ready, call } = rpcOf(toolServer([{ name: 'read_file', description: 'd', parameters: { type: 'object' } }], pending));
+  await ready;
+  pending.expect('toolu_1', 'mcp__quo__read_file');
+  await toolHooks(pending).PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_use_id: 'toolu_1', tool_name: 'mcp__quo__read_file' });
+  const held = call('tools/call', { name: 'read_file' });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  pending.resolve('toolu_1', 'home.png', false, [image, 'https://example.com/not-a-picture']);
+  assert.deepEqual((await held).result, { content: [{ type: 'text', text: 'home.png' }, { type: 'image', data: 'A'.repeat(40), mimeType: 'image/jpeg' }], isError: false });
+});
+
+test('a tool result’s picture isn’t part of its mark, so leaving older pictures out keeps the session going', () => {
+  const image = 'data:image/jpeg;base64,' + 'A'.repeat(40);
+  const result = { role: 'tool', tool_call_id: 'toolu_1', content: 'home.png' };
+  assert.equal(markOf({ ...result, images: [image] }).print, markOf(result).print);
+  assert.notEqual(markOf({ ...result, content: 'other.png' }).print, markOf(result).print);
+});
