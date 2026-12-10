@@ -21,6 +21,7 @@ const { runSmoke } = require('./smoke');
 const { windowIcon } = require('./appIcon');
 const { loadTheme, setupTheme, windowBackground } = require('./theme');
 const { setupLinks } = require('./links');
+const { setupNotifications } = require('./notify');
 const { claudeAgentOffered } = require('./claude/release');
 const { movedEnv, removeOtherCopies, runningCopy, stableCopy, relaunchFile, takeRelaunch, RELAUNCH_ENV } = require('./appimage');
 
@@ -177,6 +178,8 @@ function start() {
   // Tool servers (MCP) the person added in mcp.json: off until turned on in a native dialog (mcp/).
   setupAgent({ web: setupWeb({ keys }), mcp: setupToolServers() });
   setupUpdates();
+  // A system notification when a reply is ready and Quo isn't in front (notify.js).
+  setupNotifications({ getWindow: () => mainWindow, focus: focusMainWindow });
   // Offered while claude/release.js says so (Anthropic's terms for running Claude Code in another product).
   if (claudeAgentOffered(app.isPackaged)) setupClaude();
   hasEngine = engineAvailable();

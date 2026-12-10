@@ -4,10 +4,12 @@ import type { Account } from '../cloud/account';
 import { listMemories, onMemoriesChanged } from '../memory/store';
 import { isDesktopApp } from '../platform';
 import { agentBridge } from '../native';
+import { canNotify, notifyOn, setNotify } from '../notify';
 import { useSyncStatus } from '../sync';
 import type { ModelsTab } from './ModelsSheet';
 import { AppearancePicker } from './AppearancePicker';
 import { AppVersion } from './AppVersion';
+import { Toggle } from './Toggle';
 
 /** What a row of Settings opens. */
 export type SettingsTarget = { kind: 'models'; tab: ModelsTab } | { kind: 'memories' } | { kind: 'sync' } | { kind: 'account' } | { kind: 'pro' } | { kind: 'getapp' } | { kind: 'shortcuts' };
@@ -44,6 +46,7 @@ export function SettingsSheet({ account, installedCount, hasCloud, onOpen, onClo
   const sheet = useRef<HTMLDivElement>(null);
   const sync = useSyncStatus();
   const [memoryCount, setMemoryCount] = useState<number | null>(null);
+  const [notify, setNotifyOn] = useState(notifyOn);
 
   useEffect(() => {
     sheet.current?.focus();
@@ -83,6 +86,8 @@ export function SettingsSheet({ account, installedCount, hasCloud, onOpen, onClo
           <div className="sheet-section-title">Chat</div>
           <Row icon={<Brain size={18} />} label="Memories" detail="Facts about you that your offline models know" value={memoryCount === null ? undefined : memoryCount === 0 ? 'None yet' : `${memoryCount} saved`} onClick={() => onOpen({ kind: 'memories' })} />
           <Row icon={syncNeedsAttention ? <CloudAlert size={18} /> : <RefreshCw size={18} className={sync.phase === 'syncing' ? 'spin' : undefined} />} label="Quo Sync" detail="Keep chats and memories on your devices, end-to-end encrypted" value={syncText} onClick={() => onOpen({ kind: 'sync' })} />
+
+          {canNotify() && <Toggle label="Tell me when a reply is ready" detail="A notification with the chat’s name, when Quo isn’t the window in front" on={notify} onChange={on => { setNotify(on); setNotifyOn(on); }} />}
 
           <div className="sheet-section-title">Models &amp; tools</div>
           <Row icon={<Boxes size={18} />} label="Offline models and storage" detail="Run on this device, free, works offline" value={installedCount ? `${installedCount} on device` : 'None yet'} onClick={() => onOpen(models('device'))} />

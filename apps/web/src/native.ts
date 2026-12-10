@@ -289,6 +289,8 @@ declare global {
       platform: string;
       version: string;
       appearance?: { set: (mode: 'system' | 'light' | 'dark', look: import('./styles/appearances').AppearanceName) => Promise<unknown> };
+      /** A reply is ready, failed or has a question: a system notification if Quo isn't in front (apps/desktop/src/notify.js). Apps before 1.9.0 lack it. */
+      notify?: (kind: 'done' | 'failed' | 'question', chat: string) => Promise<unknown>;
       /** Settings → About (apps/desktop/src/updater.js). Apps before 1.8.1 lack it. */
       updates?: {
         status: () => Promise<NativeResult<UpdateState>>;

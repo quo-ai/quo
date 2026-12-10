@@ -1,16 +1,15 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import { titleFrom } from '../chat/store';
-import { newId, type Attachment, type Conversation, type GeneratedImage, type Message } from '../chat/types';
+import { newId, type Attachment, type Conversation, type Message } from '../chat/types';
 import { AGENT_CONTEXT } from '../agent/local';
-import { codePanel } from '../agent/codePanel';
 import { agentRating } from '../agent/capability';
 import { loopTakesFiles, usesFolderLoop } from '../agent/route';
 import { isLevel, type ThinkChoice } from '../../shared/thinking';
 import { defaultThinking, LEVEL_LABEL, nextLevel, saveThinking, savedThinking, thinkingLevels } from '../chat/thinking';
 import { chatProject, forgetChatProject, rememberChatProject } from '../agent/session';
 import { codeSettings } from '../codeSettings';
-import { modelMessages, summarize } from '../chat/summary';
+import { modelMessages } from '../chat/summary';
 import { autoSummarize, MIN_MESSAGES, SUMMARIZE_AT } from '../context/settings';
 import { contextUsage, ratio, type ContextMode } from '../context/usage';
 import { fixedTokens } from '../context/fixed';
@@ -27,6 +26,7 @@ import { reportNetworkFailure } from '../net/status';
 import { offlineBusyElsewhere, runStatus, setRunStatus, startRun, stopRun, useRuns } from '../chat/runs';
 import { codeSupport } from '../agent/support';
 import { NativeError } from '../native';
+import { announce } from '../notify';
 import type { ModelChoice } from '../models';
 import { beginGeneration, endGeneration } from '../sync';
 import { Composer, type ComposerHandle } from './chat/Composer';
@@ -38,6 +38,7 @@ import type { CodeSession } from '../agent/session';
 import { useWebMode } from './chat/useWebMode';
 import { toast } from './Toasts';
 import { useRewind } from './chat/useRewind';
+import { useChatTools } from './chat/useChatTools';
 import { enqueue, joinQueued, removeQueued, takeQueued, takeSteering, useQueued } from '../chat/queue';
 
 /** The free model's daily searches running out is said once, not after every reply. */
@@ -112,17 +113,6 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
 
   useImperativeHandle(ref, () => ({ focus: () => composer.current?.focus() }), []);
 
-  // The file panel beside the chat shows this chat's project, and follows the agent's work.
-  useEffect(() => {
-    codePanel.setSession(code);
-    return () => codePanel.setSession(null);
-  }, [code]);
-  useEffect(() => codePanel.setBusy(busy), [busy]);
-  const lastSteps = messages[messages.length - 1]?.steps?.length ?? 0;
-  useEffect(() => {
-    if (code) codePanel.bump();
-  }, [lastSteps, busy]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Follow the stream only while the user is at the bottom.
   useEffect(() => {
     const el = scroller.current;
@@ -165,22 +155,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     return () => document.removeEventListener('keydown', onKey);
   }, [busy]);
 
-  /** A picture made again from its prompt, on this computer or in the cloud, beside the first one in the same reply. */
-  async function remakeImage(messageId: string, image: GeneratedImage, want: 'device' | 'cloud') {
-    if (!conversation || busy) return;
-    const again: GeneratedImage = { id: newId(), prompt: image.prompt, aspect: image.aspect, status: 'creating', want };
-    let current: Conversation = { ...conversation, messages: conversation.messages.map(m => (m.id === messageId ? { ...m, images: [...(m.images ?? []).filter(one => !(one.choose && one.id === image.id)), again] } : m)) };
-    onChange(current, true);
-    const controller = startRun(current.id, false);
-    try {
-      await makeImages(current.messages, messageId, images => {
-        current = { ...current, messages: current.messages.map(m => (m.id === messageId ? { ...m, images } : m)) };
-        onChange(current, true);
-      }, controller.signal, { chat: choice?.kind ?? 'cloud' });
-    } finally {
-      setRunStatus(current.id, 'idle', controller);
-    }
-  }
+  const { remakeImage, summarizeConversation, takeBack, copyLast } = useChatTools({ choice, conversation, messages, busy, code, undo, setUndo, onChange });
 
   async function run(base: Conversation | null, userText: string, created: boolean, sent: Attachment[] = [], started: CodeSession | null = null) {
     if (!choice) return;
@@ -273,6 +248,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
         // Each where its chat runs, or where the person chose (images/place.ts).
         await makeImages(current.messages, assistant.id, images => update({ images }, true), controller.signal, { chat: choice.kind });
       }
+      // The desktop app tells the person, if Quo isn't the window in front (notify.ts). Not for a reply they stopped.
+      if (!controller.signal.aborted) announce('done', current.title);
     } catch (err) {
       if (!(err instanceof ApiError)) console.error(err);
       const failed: Failure = err instanceof ApiError
@@ -281,6 +258,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
           ? { code: 'local_failed', message: err.message }
           : { code: 'local_failed', message: 'The model couldn’t answer. Try a smaller model, or reload the page.' };
       setFailure(failed, chatId);
+      if (!controller.signal.aborted) announce('failed', current.title);
       if (failed.code === 'offline' || failed.code === 'provider_unreachable') reportNetworkFailure();
       // The chat may have been moved to the offline model: the message runs again there, once.
       runAgain.current = Boolean(onFailure?.(failed));
@@ -313,41 +291,6 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     }
   }
 
-  /** The model writes notes on the conversation, and it goes on from those. Returns the conversation with them added, or null if that failed. */
-  async function summarizeConversation(base: Conversation, automatic: boolean): Promise<Conversation | null> {
-    if (!choice) return null;
-    const controller = startRun(base.id, choice.kind === 'local');
-    const setStatus = (next: ChatStatus) => setRunStatus(base.id, next, controller);
-    beginGeneration();
-    try {
-      const notes = await summarize(choice, base.messages, { contextSize: code && choice.kind === 'local' ? AGENT_CONTEXT : undefined });
-      const note: Message = { id: newId(), role: 'assistant', content: notes, summary: true, modelName: choice.model.name };
-      const updated: Conversation = { ...base, updatedAt: Date.now(), messages: [...base.messages, note] };
-      onChange(updated, true);
-      toast(automatic ? 'The memory was nearly full, so Quo summarised the earlier messages.' : 'Summarised. The conversation goes on from the notes.');
-      return updated;
-    } catch (error) {
-      toast(error instanceof ApiError || error instanceof NativeError || error instanceof Error ? error.message : 'Couldn’t summarise the conversation.');
-      return null;
-    } finally {
-      endGeneration();
-      setStatus('idle');
-    }
-  }
-
-  /** Puts the files back the way they were before the latest reply, and says what happened. */
-  async function takeBack() {
-    if (!code || !undo) return;
-    try {
-      const { restored, skipped } = await code.undo(undo.count);
-      setUndo(null);
-      const left = skipped.length ? ` ${skipped.join(', ')} changed since, so ${skipped.length === 1 ? 'it was' : 'they were'} left alone.` : '';
-      toast(restored.length ? `Put back ${restored.join(', ')}.${left}` : `Nothing was put back.${left}`);
-    } catch (error) {
-      toast(error instanceof NativeError ? error.message : 'Couldn’t undo that.');
-    }
-  }
-
   const { editFrom, goBack, retry } = useRewind({ conversation, busy, run, onChange, focus: () => composer.current?.focus(), undo, setUndo, setFailure: next => setFailure(next) });
 
   // Moved to another model after a failure: run the message again on it.
@@ -357,17 +300,6 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     runAgain.current = false;
     retry();
   }, [modelId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function copyLast() {
-    const reply = [...messages].reverse().find(m => m.role === 'assistant' && !m.summary && m.content);
-    if (!reply) return;
-    try {
-      await navigator.clipboard.writeText(reply.content);
-      toast('Copied the last reply');
-    } catch {
-      toast('Couldn’t copy. Select the text and copy it instead.');
-    }
-  }
 
   const commands = buildCommands(
     {

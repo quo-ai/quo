@@ -146,6 +146,10 @@ A coding agent in the chat: with a capable cloud model (the frontier ones, and a
 
 Costs: each model step is billed like a message, and a session re-sends its context every step, so long sessions cost real credits. A turn stops after 40 steps, old tool output is dropped from the request past ~450k characters, and the server refuses requests over ~1.2M characters. Thinking mode is off in Code mode.
 
+## Notifications
+
+When a reply is ready, couldn't be finished, or (from the `ask_user` tool) has a question, and Quo isn't the window in front, the desktop app shows a system notification and marks its taskbar or dock icon (`src/notify.js`). The page says only which of the three and the chat's name (`apps/web/src/notify.ts`); the words are the app's own, the name is cut to one plain line of 80 characters, nothing shows while Quo has the keyboard, and at most one shows every three seconds. A click brings Quo forward. It is on by default and turned off in Settings → "Tell me when a reply is ready". Nothing leaves the computer.
+
 ## Your own API keys
 
 A key from OpenRouter, Anthropic, OpenAI, Google, xAI, DeepSeek, Mistral or Groq, or the address of a server of the user's own (Ollama, LM Studio), gives chat and Code mode with those models, with no Quo account and nothing through Quo's servers. Screens: Models & storage → Your keys (`apps/web/src/ui/keys/`); wire formats and model lists: `apps/web/src/providers/`; this side: `src/providers/`.

@@ -27,6 +27,9 @@ contextBridge.exposeInMainWorld('quoDesktop', {
   version,
   // Light, dark or the system's: every window follows it, the approval window too.
   appearance: { set: (mode, look) => invoke('app:theme', { mode, look }) },
+  // A reply is ready, failed or has a question (notify.js): main shows a system notification if Quo isn't in front.
+  // The page says only which of the three, and the chat's name.
+  notify: (kind, chat) => invoke('notify:reply', { kind, chat }),
   // Settings → About (updater.js): the page can only ask; main checks GitHub, downloads and restarts.
   // It also tells main how many replies are running, so a restart waits for them; only a number goes.
   updates: { status: () => invoke('updates:status'), check: () => invoke('updates:check'), install: () => invoke('updates:install'), busy: count => invoke('updates:busy', { count }) },
