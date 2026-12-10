@@ -14,6 +14,7 @@
 const ALL = ['low', 'medium', 'high', 'xhigh', 'max'];
 const TO_MAX = ['low', 'medium', 'high', 'max'];
 const KNOWN = [
+  { id: 'claude-fable-5-2', efforts: ALL, default: 'medium', off: false },
   { id: 'claude-fable-5-1', efforts: ALL, default: 'high', off: false },
   { id: 'claude-fable-5', efforts: ALL, default: 'high', off: false },
   { id: 'claude-opus-5-5', efforts: ALL, default: 'medium', off: false },
