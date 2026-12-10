@@ -57,19 +57,22 @@ function dropUnusedSpeechRuntimes(): Plugin {
 
 /**
  * Chunks that load on demand get a prefix the service worker recognises (workbox below): the colouring engine and each
- * grammar (lang-), and maths (math-). Grammars that others embed (JavaScript in HTML) are shared chunks, so the test is
+ * grammar (lang-), maths (math-) and diagrams (diagram-: the component, and Mermaid's own file as an asset). Grammars that others embed (JavaScript in HTML) are shared chunks, so the test is
  * what a chunk holds, not only its entry.
  */
 function chunkName(chunk: { facadeModuleId?: string | null; moduleIds?: string[] }): string {
   const ids = chunk.moduleIds?.length ? chunk.moduleIds : [chunk.facadeModuleId ?? ''];
   if (ids.some(id => /\/node_modules\/(shiki|@shikijs)\//.test(id))) return 'assets/lang-[name]-[hash].js';
   if ((chunk.facadeModuleId ?? '').endsWith('/src/math/load.ts')) return 'assets/math-[hash].js';
+  if ((chunk.facadeModuleId ?? '').endsWith('/src/diagram/Diagram.tsx')) return 'assets/diagram-[hash].js';
   if (ids.some(id => id.includes('/node_modules/@wllama/wllama-compat/'))) return 'assets/wllama-compat-[hash].js';
   return 'assets/[name]-[hash].js';
 }
 
 /** wllama's compatibility build (engine/compat.ts) is named apart from its main wasm, so only browsers that need it load it. */
 function assetName(asset: { originalFileNames?: string[] }): string {
+  // Mermaid's file (diagram/): loaded by address inside a diagram's sandboxed frame, the first time a reply has one.
+  if (asset.originalFileNames?.some(name => name.includes('@mermaid-js/tiny/'))) return 'assets/diagram-[hash][extname]';
   return asset.originalFileNames?.some(name => name.includes('@wllama/wllama-compat/')) ? 'assets/wllama-compat-[hash][extname]' : 'assets/[name]-[hash][extname]';
 }
 
@@ -114,13 +117,13 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,wasm,png,svg,ttf}'],
         // Voice input, PDF reading and wllama's build for older browsers load on demand; they're cached when first used
         // (below). So do code colours (one file per language) and maths (KaTeX and its fonts).
-        globIgnores: ['screenshots/**', '**/ort-wasm-*', '**/pdf.worker*', '**/pdf-*.js', '**/wllama-compat-*', '**/lang-*', '**/math-*'],
+        globIgnores: ['screenshots/**', '**/ort-wasm-*', '**/pdf.worker*', '**/pdf-*.js', '**/wllama-compat-*', '**/lang-*', '**/math-*', '**/diagram-*'],
         runtimeCaching: [{
           urlPattern: ({ url }: { url: URL }) => /\/assets\/(ort-wasm-|pdf|wllama-compat-)/.test(url.pathname),
           handler: 'CacheFirst',
           options: { cacheName: 'quo-optional-features', expiration: { maxEntries: 12 } },
         }, {
-          urlPattern: ({ url }: { url: URL }) => /\/assets\/(lang-|math-|KaTeX_)/.test(url.pathname),
+          urlPattern: ({ url }: { url: URL }) => /\/assets\/(lang-|math-|diagram-|KaTeX_)/.test(url.pathname),
           handler: 'CacheFirst',
           options: { cacheName: 'quo-code-and-maths', expiration: { maxEntries: 120 } },
         }],

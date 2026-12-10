@@ -14,6 +14,10 @@
 .code-head { display: flex; align-items: center; justify-content: space-between; padding: 5px 6px 5px 14px; color: var(--ink-3); font: var(--w-strong) 0.75rem/1 var(--mono); border-bottom: var(--bw) solid var(--rule); }
 .code-copy { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 0; border-radius: var(--r-inner); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .code-copy:hover { background: var(--sheet-2); color: var(--ink); }
+/* A drawn diagram (diagram/): the label keeps left, "Show code" and Copy sit together on the right; the frame fills the block. */
+.code-head > span:first-child { margin-right: auto; }
+.diagram-holder { padding: 10px 14px; box-sizing: content-box; }
+.diagram { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
 .md .code pre { margin: 0; border-radius: 0; background: transparent; }
 
 /* Commands, and the jump to the latest reply. */

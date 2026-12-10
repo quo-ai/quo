@@ -18,6 +18,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "@huggingface/transformers": "^4.3.1",
+    "@mermaid-js/tiny": "^12.4.1",
     "@shikijs/langs": "^4.5.0",
     "@wllama/wllama": "^4.0.0",
     "@wllama/wllama-compat": "^4.0.0",

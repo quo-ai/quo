@@ -1,4 +1,4 @@
-import { memo, isValidElement, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Suspense, createContext, lazy, memo, isValidElement, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -9,6 +9,12 @@ import { languageOf } from '../code/languages';
 import { hasMath, normalizeMath } from '../math/normalize';
 import { useMath } from '../math/useMath';
 import { rehypeFresh, syncFresh, useFresh } from './fresh';
+import { MAX_DIAGRAM_CHARS } from '../diagram/frame';
+
+// Mermaid's own file loads in the diagram's frame the first time a reply has a diagram (diagram/).
+const Diagram = lazy(() => import('../diagram/Diagram'));
+/** Whether the text being rendered is still being written: a diagram is drawn once its reply is whole. */
+const Writing = createContext(false);
 
 /**
  * Renders model output as markdown (GitHub-flavoured: tables, lists, code), with code coloured (code/) and maths drawn
@@ -24,12 +30,17 @@ export function textOf(node: ReactNode): string {
   return '';
 }
 
-/** A code block with its language, its colours and a copy button. */
+/** A code block with its language, its colours and a copy button. A finished `mermaid` block is drawn as its diagram, with the code a click away. */
 function CodeBlock({ children }: { children?: ReactNode }) {
   const [copied, setCopied] = useState(false);
   const code = isValidElement(children) ? (children as ReactElement<{ className?: string; children?: ReactNode }>) : null;
   const language = /language-([\w+#.-]+)/.exec(code?.props.className ?? '')?.[1];
   const text = textOf(code?.props.children);
+  const writing = useContext(Writing);
+  const [asCode, setAsCode] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const onFail = useCallback(() => setFailed(true), []);
+  const drawable = language === 'mermaid' && !writing && text.trim().length > 0 && text.length <= MAX_DIAGRAM_CHARS && !failed;
 
   async function copy() {
     try {
@@ -41,13 +52,15 @@ function CodeBlock({ children }: { children?: ReactNode }) {
     }
   }
 
+  const source = <pre><code className={code?.props.className}><CodeText code={text.replace(/\n$/, '')} language={languageOf(language)} /></code></pre>;
   return (
     <div className="code">
       <div className="code-head">
-        <span>{language ?? 'code'}</span>
+        <span>{drawable ? 'diagram' : failed ? 'mermaid (couldn’t be drawn)' : language ?? 'code'}</span>
+        {drawable && <button type="button" className="code-copy" onClick={() => setAsCode(shown => !shown)} aria-pressed={asCode}>{asCode ? 'Show diagram' : 'Show code'}</button>}
         <button type="button" className="code-copy" onClick={() => void copy()} aria-label="Copy code">{copied ? <><Check size={13} /> Copied</> : <><Copy size={13} /> Copy</>}</button>
       </div>
-      <pre><code className={code?.props.className}><CodeText code={text.replace(/\n$/, '')} language={languageOf(language)} /></code></pre>
+      {drawable && !asCode ? <Suspense fallback={source}><Diagram code={text} onFail={onFail} /></Suspense> : source}
     </div>
   );
 }
@@ -97,7 +110,9 @@ export const Markdown = memo(function Markdown({ text, muted = false, live = fal
   const rehype = [...(math ? [math.rehype] : []), ...(live ? [rehypeFresh(chunks)] : [])];
   return (
     <div ref={root} className={muted ? 'md muted' : 'md'}>
-      <ReactMarkdown remarkPlugins={math ? [remarkGfm, math.remark] : plugins} rehypePlugins={rehype} components={components}>{source}</ReactMarkdown>
+      <Writing.Provider value={live}>
+        <ReactMarkdown remarkPlugins={math ? [remarkGfm, math.remark] : plugins} rehypePlugins={rehype} components={components}>{source}</ReactMarkdown>
+      </Writing.Provider>
     </div>
   );
 });
