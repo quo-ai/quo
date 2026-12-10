@@ -1,12 +1,11 @@
 'use strict';
 
-const fs = require('node:fs');
 const path = require('node:path');
 const { app, ipcMain } = require('electron');
 const { trusted } = require('../trust');
 const { findClaude } = require('./locate');
 const { loadSdk } = require('./sdk');
-const { baseOptions, childEnv } = require('./options');
+const { baseOptions, childEnv, workingFolder } = require('./options');
 const { ModelCatalog } = require('./catalog');
 const { ClaudeSessions } = require('./sessions');
 const { checkClaude } = require('./status');
@@ -21,19 +20,20 @@ const { checkRequest } = require('./validate');
  */
 
 function setupClaude() {
-  // Claude Code's working folder: an empty one of Quo's own. It has no tools, so it reads nothing there.
-  const cwd = path.join(app.getPath('userData'), 'claude-agent');
+  // Claude Code's working folder: an empty one of Quo's own. It has no tools, so it reads nothing there. Always by its real
+  // path (workingFolder), for starting Claude Code and for finding its transcripts alike.
+  const cwd = () => workingFolder(path.join(app.getPath('userData'), 'claude-agent'));
   const base = () => {
     const executable = findClaude();
     if (!executable) throw new ClaudeError('claude_missing', 'Claude Code isn’t installed. Install it, run `claude auth login` in a terminal, then try again.');
-    fs.mkdirSync(cwd, { recursive: true });
-    return baseOptions({ executable, env: childEnv(process.env, app.getVersion()), cwd });
+    return baseOptions({ executable, env: childEnv(process.env, app.getVersion()), cwd: cwd() });
   };
   // Conversation transcripts live in Claude Code's folder for `cwd` while Quo uses them, and are deleted after.
-  const forget = sessionId => loadSdk().then(({ deleteSession }) => deleteSession(sessionId, { dir: cwd }));
+  const forget = sessionId => loadSdk().then(({ deleteSession }) => deleteSession(sessionId, { dir: cwd() }));
   const sweep = async () => {
     const { listSessions, deleteSession } = await loadSdk();
-    for (const left of await listSessions({ dir: cwd, includeWorktrees: false })) await deleteSession(left.sessionId, { dir: cwd }).catch(() => {});
+    const dir = cwd();
+    for (const left of await listSessions({ dir, includeWorktrees: false })) await deleteSession(left.sessionId, { dir }).catch(() => {});
   };
   const sessions = new ClaudeSessions({ base, forget, sweep });
   const catalog = new ModelCatalog();

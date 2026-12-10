@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const { PREFIX } = require('./tools');
 
 /**
@@ -61,6 +62,20 @@ function childEnv(env, version) {
   return { ...kept, CLAUDE_CODE_ENTRYPOINT: ENTRYPOINT, CLAUDE_AGENT_SDK_CLIENT_APP: `quo-desktop/${version || 'dev'}`, ...TURNED_OFF };
 }
 
+/**
+ * Claude Code's working folder, made if it isn't there, by its real path. Claude Code files a conversation's transcript
+ * under the folder's real path, and the SDK looks where the path it is given says: with a short Windows name or a link
+ * in that path the two disagree, and Quo would find no transcript to delete.
+ */
+function workingFolder(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    return fs.realpathSync.native(dir);
+  } catch {
+    return dir;
+  }
+}
+
 /** What every Claude Code process Quo starts has, including the sign-in check. */
 function baseOptions({ executable, env, cwd }) {
   return {
@@ -113,4 +128,4 @@ function effortFor(level, supported = []) {
   return null;
 }
 
-module.exports = { childEnv, baseOptions, sessionOptions, effortFor, TURNED_OFF, CLEARED, SESSION_MARKERS, ENTRYPOINT };
+module.exports = { childEnv, workingFolder, baseOptions, sessionOptions, effortFor, TURNED_OFF, CLEARED, SESSION_MARKERS, ENTRYPOINT };

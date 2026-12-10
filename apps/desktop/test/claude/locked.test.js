@@ -2,8 +2,10 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
-const { baseOptions, childEnv, sessionOptions } = require('../../src/claude/options');
+const { baseOptions, childEnv, sessionOptions, workingFolder } = require('../../src/claude/options');
 const { findClaude } = require('../../src/claude/locate');
 const { accountOf } = require('../../src/claude/status');
 const { atLeast, versionProblem } = require('../../src/claude/session');
@@ -253,4 +255,18 @@ test('Claude Code going quiet ends the turn with that said, and a retry wait it 
     },
   };
   assert.equal((await readReply(retrying, { tools: [], pending: null, onUpdate: () => {}, stallMs: 60 })).content, 'Back.');
+});
+
+test('Claude Code’s working folder is made, and named by its real path (where Claude Code files its transcripts)', { skip: process.platform === 'win32' ? 'needs a link, which Windows may not let a test make' : false }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quo-claude-folder-'));
+  try {
+    fs.mkdirSync(path.join(root, 'real'));
+    fs.symlinkSync(path.join(root, 'real'), path.join(root, 'link'));
+    const made = workingFolder(path.join(root, 'link', 'claude-agent'));
+    assert.equal(made, path.join(fs.realpathSync.native(root), 'real', 'claude-agent'));
+    assert.ok(fs.statSync(made).isDirectory());
+    assert.equal(workingFolder(made), made); // already real: unchanged
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

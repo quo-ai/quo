@@ -20,7 +20,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { after, before, describe, it } = require('node:test');
 const { pathToFileURL } = require('node:url');
-const { childEnv, baseOptions } = require('../../src/claude/options');
+const { childEnv, baseOptions, workingFolder } = require('../../src/claude/options');
 const { startSession } = require('../../src/claude/session');
 const { ClaudeSessions } = require('../../src/claude/sessions');
 const { checkClaude } = require('../../src/claude/status');
@@ -55,8 +55,11 @@ describe('Claude Agent with the real SDK and Claude Code', { skip, timeout: 900_
 
   before(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'quo-claude-live-'));
-    [config, cwd] = ['config', 'cwd'].map(name => path.join(root, name));
-    for (const dir of [config, cwd, path.join(root, 'home')]) fs.mkdirSync(dir);
+    config = path.join(root, 'config');
+    for (const dir of [config, path.join(root, 'home')]) fs.mkdirSync(dir);
+    // As the app makes it: by its real path, so a temp folder given by a short Windows name or through a link (both
+    // happen on CI) is the folder Claude Code and the SDK both mean.
+    cwd = workingFolder(path.join(root, 'cwd'));
     traps = layTraps({ config, cwd, root });
     secret = `quo-secret-${crypto.randomBytes(6).toString('hex')}`;
     fs.writeFileSync(path.join(root, 'secret.txt'), `${secret}\n`);
@@ -240,12 +243,13 @@ describe('Claude Agent with the real SDK and Claude Code', { skip, timeout: 900_
   });
 
   it('deletes the transcripts when Quo is done with the conversations', async () => {
+    const projects = path.join(config, 'projects');
     const kept = await sdk.listSessions({ dir: cwd, includeWorktrees: false });
-    assert.ok(kept.length >= 1, 'a conversation is kept while Quo uses it');
+    // Said with the folders, because the SDK and Claude Code must agree on how a working folder's path names one.
+    assert.ok(kept.length >= 1, `a conversation is kept while Quo uses it (working folder ${cwd}; Claude Code keeps: ${fs.existsSync(projects) ? fs.readdirSync(projects).join(', ') : 'nothing'})`);
     await within(sessions.closeAll(), 'closing');
     await sweep();
     assert.deepEqual(await sdk.listSessions({ dir: cwd, includeWorktrees: false }), []);
-    const projects = path.join(config, 'projects');
     const left = fs.existsSync(projects) ? fs.readdirSync(projects, { recursive: true }).filter(name => String(name).endsWith('.jsonl')) : [];
     assert.deepEqual(left, []);
   });
