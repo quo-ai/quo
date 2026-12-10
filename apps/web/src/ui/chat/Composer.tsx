@@ -29,6 +29,8 @@ export interface ComposerHandle {
   focus: () => void;
   /** Puts words (and files) back in the box, ahead of what is typed there: a queued message given back. */
   restore: (text: string, attachments?: Attachment[]) => void;
+  /** Nothing typed and nothing attached. */
+  isEmpty: () => boolean;
 }
 
 /** Messages queued while a reply runs (chat/queue.ts): sending while busy adds to it. */
@@ -113,6 +115,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       if (attachments.length) files.restore(attachments);
       inputRef.current?.focus();
     },
+    isEmpty: () => !input.trim() && files.attachments.length === 0,
   }));
   useEffect(() => inputRef.current?.focus(), [conversationId]);
 

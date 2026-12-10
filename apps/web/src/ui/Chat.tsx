@@ -8,7 +8,7 @@ import { agentRating } from '../agent/capability';
 import { loopTakesFiles, usesFolderLoop } from '../agent/route';
 import { isLevel, type ThinkChoice } from '../../shared/thinking';
 import { defaultThinking, LEVEL_LABEL, nextLevel, saveThinking, savedThinking, thinkingLevels } from '../chat/thinking';
-import { chatProject, rememberChatProject } from '../agent/session';
+import { chatProject, forgetChatProject, rememberChatProject } from '../agent/session';
 import { codeSettings } from '../codeSettings';
 import { modelMessages, summarize } from '../chat/summary';
 import { autoSummarize, MIN_MESSAGES, SUMMARIZE_AT } from '../context/settings';
@@ -16,6 +16,7 @@ import { contextUsage, ratio, type ContextMode } from '../context/usage';
 import { fixedTokens } from '../context/fixed';
 import { replyInCloud, replyOffline, replyOwn, replyWithAgent, replyWithWeb, type ReplyTarget } from '../chat/replies';
 import { settleSteps } from '../agent/settle';
+import { isBlank, unanswered } from '../chat/takeBack';
 import { makeImages } from '../images/make';
 import { hasImagesToMake, replyWithImage, replyWithImageFollowUp, showingImages } from '../images/reply';
 import { asImageAsk } from '../images/tags';
@@ -61,11 +62,13 @@ interface ChatProps {
   onAction: (action: ChatAction) => void;
   /** A turn failed. Returns true if the chat was moved to another model (which is when the message runs again). */
   onFailure?: (failure: Failure) => boolean;
+  /** A new chat whose only message was taken back before anything was written: it goes without a trace. */
+  onDiscard?: (conversation: Conversation) => void;
 }
 
 /** The chat screen: the conversation, the message box, and the turn that connects them to a model. */
 export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
-  { choice, account, offlineReady, conversation, onChange, onAction, onFailure },
+  { choice, account, offlineReady, conversation, onChange, onAction, onFailure, onDiscard },
   ref,
 ) {
   const [thinking, setThinking] = useState<ThinkChoice>('auto');
@@ -137,8 +140,12 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
   // Messages sent while a reply runs (chat/queue.ts). Stop gives them back to the box; Send now keeps them to send next.
   const queue = useQueued(conversation?.id);
   const sendingNow = useRef(false);
+  // Chats whose reply was stopped before the model wrote anything: the message goes back in the box (see run's end).
+  const withdrawn = useRef(new Set<string>());
   const stop = () => {
     if (!conversation) return;
+    // Only with nothing typed in the meantime: what is in the box is never pushed aside.
+    if (busy && !sendingNow.current && unanswered(conversation.messages) && composer.current?.isEmpty()) withdrawn.current.add(conversation.id);
     const local = stopRun(conversation.id);
     code?.stop();
     if (local) void localEngine.stop();
@@ -183,6 +190,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     setUndo(null);
     stickToBottom.current = true;
     const now = Date.now();
+    const typed = userText;
     // "/image …" asks for an image outright.
     const imageAsk = asImageAsk(userText);
     if (imageAsk) userText = imageAsk;
@@ -280,6 +288,20 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       current = { ...current, messages: current.messages.filter(m => m.id !== assistant.id || m.content || m.steps?.length || m.images?.length).map(m => (m.id === assistant.id ? { ...m, steps: settleSteps(m.steps, controller.signal.aborted ? 'stopped' : 'failed') } : m)) };
       onChange(current, true);
     } finally {
+      // Stopped before the model wrote anything: the message is taken out of the chat and put back in the box to change,
+      // as OpenCode does. A new chat with nothing else in it goes too.
+      if (withdrawn.current.delete(chatId) && isBlank(current.messages.find(m => m.id === assistant.id))) {
+        current = { ...current, messages: current.messages.filter(m => m.id !== user.id && m.id !== assistant.id) };
+        const onScreen = shown.current === chatId;
+        setFailed(null);
+        if (current.messages.length || !onDiscard) onChange(current, true);
+        else {
+          forgetChatProject(chatId);
+          onDiscard(current);
+        }
+        // After the chat has changed on screen, which empties the box's files. Not into another chat's box.
+        if (onScreen) setTimeout(() => composer.current?.restore(typed, sent), 0);
+      }
       // However it ended, the reply is no longer being written.
       if (current.messages.some(m => m.id === assistant.id && m.working)) {
         current = { ...current, messages: current.messages.map(m => (m.id === assistant.id ? { ...m, working: undefined } : m)) };

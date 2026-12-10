@@ -346,10 +346,12 @@ export function App() {
     if (isNarrow()) setCollapsed(true);
   }
 
-  function removeConversation(conversation: Conversation) {
+  /** `quiet`: a new chat whose only message was taken back before anything was written (ui/Chat.tsx), gone with nothing to undo. */
+  function removeConversation(conversation: Conversation, quiet = false) {
     if (conversation.id === currentId) newChat();
     setConversations(list => list.filter(c => c.id !== conversation.id));
     void deleteConversation(conversation.id).catch(() => {});
+    if (quiet) return;
     toast('Chat deleted', {
       action: {
         label: 'Undo',
@@ -459,6 +461,7 @@ export function App() {
                 onChange={onChange}
                 onAction={onChatAction}
                 onFailure={onFailure}
+                onDiscard={conversation => removeConversation(conversation, true)}
               />
             )}
           {collapsed && nudge}
