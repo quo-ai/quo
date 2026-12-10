@@ -181,7 +181,14 @@ describe('Claude Agent with the real SDK and Claude Code', { skip, timeout: 900_
   // The table is kept for the SDK's own Claude Code: an older one doesn't know the newest models.
   it('knows how each model thinks, as this Claude Code runs it (models.js)', { skip: process.env.QUO_TEST_CLAUDE ? 'only checked with the SDK’s own Claude Code' : false }, async () => {
     const { KNOWN } = require('../../src/claude/models');
-    for (const row of listed.filter(model => model.resolved)) assert.ok(KNOWN.some(model => model.id === row.resolved), `${row.resolved}, which "${row.id}" stands for, is in the table`);
+    // A model outside the table starts on Auto and is sent no effort: Claude Code chooses, signed in or not.
+    const unlisted = listed.find(model => model.resolved && !KNOWN.some(known => known.id === model.resolved));
+    if (unlisted) {
+      say(`A plain question for ${unlisted.id}.`);
+      await ask({ model: unlisted.id, effort: 'auto' });
+      assert.equal(lastSent().model, unlisted.resolved);
+      assert.ok(unlisted.thinking.default === null && unlisted.thinking.off === false, `${unlisted.id} is left to Claude Code`);
+    }
     for (const model of KNOWN) {
       say(`A plain question for ${model.id}.`);
       await ask({ model: model.id, effort: 'auto' });

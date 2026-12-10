@@ -7,15 +7,19 @@
  * model still appears through the short names, whose exact model Claude Code reports.
  *
  * How each model thinks, as Claude Code runs it: the efforts it takes, the effort Claude Code uses when none is chosen,
- * and whether thinking can be turned off. Claude Code reports the efforts of its own rows itself; those win. Add new
- * models here: test/claude/live.test.js runs every row through the SDK's own Claude Code and fails when a default or
- * the off switch is not what Claude Code really sends, or when one of its short names stands for a model not listed.
+ * and whether thinking can be turned off. Claude Code reports the efforts of its own rows itself; those win.
+ * test/claude/live.test.js runs every row through the SDK's own Claude Code and fails when a default or the off switch
+ * is not what Claude Code really sends.
+ *
+ * `default` is the effort built into Claude Code, measured with nobody signed in. Quo starts a chat on it and sends it
+ * as the person's choice, so it must be right: Claude Code may give a signed-in plan another default, which nothing
+ * here can see. A model that is not listed (Claude Fable 5.2, which "fable" stands for) starts on Auto, where Claude
+ * Code chooses for itself. Add a model only when its default is known to hold for people who are signed in.
  */
 
 const ALL = ['low', 'medium', 'high', 'xhigh', 'max'];
 const TO_MAX = ['low', 'medium', 'high', 'max'];
 const KNOWN = [
-  { id: 'claude-fable-5-2', efforts: ALL, default: 'medium', off: false },
   { id: 'claude-fable-5-1', efforts: ALL, default: 'high', off: false },
   { id: 'claude-fable-5', efforts: ALL, default: 'high', off: false },
   { id: 'claude-opus-5-5', efforts: ALL, default: 'medium', off: false },
