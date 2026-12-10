@@ -20,7 +20,8 @@ async function callWithApproval({ mcp, name, args, signal, approve, allowed, lev
     const answer = await approve({
       kind: 'tool',
       title: `Use ${known.tool} from ${known.server}?`,
-      detail: `The tool server “${known.server}”, which you added, does this on your computer. What it returns goes to the model.\n\n${shown}`,
+      // A server on the web is sent what is below: said so, because it leaves this computer.
+      detail: `${known.web ? `The tool server “${known.server}”, which you added, is on the web: what is below is sent to it.` : `The tool server “${known.server}”, which you added, does this on your computer.`} What it returns goes to the model.\n\n${shown}`,
       project,
       view: { kind: 'tool', server: known.server, tool: known.tool, args: shown },
       rememberLabel: rememberLabel(known.tool),

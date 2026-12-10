@@ -8,6 +8,8 @@
 const os = require('node:os');
 const { EventEmitter } = require('node:events');
 const { McpClient } = require('./client');
+const { RemoteClient } = require('./remote');
+const oauth = require('./oauth');
 const { readConfig, readApprovals, writeApprovals } = require('./config');
 const { redactSecrets, scrubbedEnv } = require('../agent/safety');
 const { baseEnv } = require('../flatpak');
@@ -35,10 +37,17 @@ function resultText(result, maxChars = MAX_RESULT) {
 }
 
 class McpManager extends EventEmitter {
-  /** @param {{ configFile: string, approvalsFile: string, version: string, env?: NodeJS.ProcessEnv, platform?: string, spawnImpl?: Function }} options */
-  constructor({ configFile, approvalsFile, version, env = baseEnv(), platform = process.platform, spawnImpl }) {
+  /**
+   * @param {{ configFile: string, approvalsFile: string, version: string, env?: NodeJS.ProcessEnv, platform?: string, spawnImpl?: Function,
+   *   tokens?: import('./tokens').TokenStore | null, fetchImpl?: typeof fetch, sign?: Partial<typeof oauth> }} options
+   * `tokens` keeps sign-ins to servers on the web; `fetchImpl` reaches them; `sign` stands in for oauth.js in tests.
+   */
+  constructor({ configFile, approvalsFile, version, env = baseEnv(), platform = process.platform, spawnImpl, tokens = null, fetchImpl, sign = {} }) {
     super();
-    Object.assign(this, { configFile, approvalsFile, version, env, platform, spawnImpl });
+    Object.assign(this, { configFile, approvalsFile, version, env, platform, spawnImpl, tokens, fetchImpl });
+    this.sign = { signIn: oauth.signIn, renew: oauth.renew, ...sign };
+    this.signedIn = new Set(); // names of servers on the web with a sign-in kept
+    this.signing = new Map(); // name → AbortController of a sign-in in progress
     this.entries = [];
     this.problem = null;
     this.approvals = {};
@@ -80,7 +89,9 @@ class McpManager extends EventEmitter {
       const changed = Boolean(this.approvals[entry.name]) && !this.approved(entry);
       const state = run ? run.state : entry.disabled ? 'disabled' : changed ? 'changed' : 'off';
       const tools = [...this.tools.values()].filter(tool => tool.server === entry.name).map(tool => ({ name: tool.tool, description: tool.description.slice(0, 200) }));
-      return { name: entry.name, state, tools, ...(run?.message ? { message: run.message } : changed ? { message: 'Its entry in the file changed. Turn it on again to approve what it runs now.' } : {}) };
+      // For a server on the web the page learns that it is one and whether it is signed in. Never its address or headers.
+      const web = entry.remote ? { web: true, signedIn: this.signedIn.has(entry.name), ...(this.signing.has(entry.name) ? { signingIn: true } : {}) } : {};
+      return { name: entry.name, state, tools, ...web, ...(run?.message ? { message: run.message } : changed ? { message: `Its entry in the file changed. Turn it on again to approve ${entry.remote ? 'where it connects' : 'what it runs'} now.` } : {}) };
     });
     return { servers, ...(this.problem ? { problem: this.problem } : {}) };
   }
@@ -108,10 +119,41 @@ class McpManager extends EventEmitter {
     return this.state();
   }
 
+  /** The person's sign-in for a server on the web, as remote.js uses it: the token for each request, renewed when it has run out. */
+  authFor(entry) {
+    const kept = () => (this.tokens ? this.tokens.get(entry.name, entry.fingerprint) : Promise.resolve(null));
+    const renewed = async record => {
+      const next = record ? await this.sign.renew({ record }) : null;
+      if (next) await this.tokens.set(entry.name, next);
+      else if (record) {
+        // It can't be renewed any more: the person signs in again.
+        await this.tokens.clear(entry.name);
+        this.signedIn.delete(entry.name);
+      }
+      return next;
+    };
+    return {
+      header: async () => {
+        let record = await kept();
+        if (record?.expiresAt && record.expiresAt - Date.now() < 60_000) record = (await renewed(record)) ?? null;
+        if (record) this.signedIn.add(entry.name);
+        return record ? `Bearer ${record.access}` : null;
+      },
+      refresh: async () => Boolean(await renewed(await kept())),
+    };
+  }
+
   async startOne(entry) {
-    // Scrubbed like Code mode's commands (no tokens or keys of Quo's own environment), plus what the person put in "env".
-    const env = { ...scrubbedEnv(this.env), ...entry.env };
-    const client = new McpClient({ name: entry.name, command: entry.command, args: entry.args, env, cwd: entry.cwd ?? os.homedir(), version: this.version, platform: this.platform, ...(this.spawnImpl ? { spawnImpl: this.spawnImpl } : {}) });
+    let client;
+    if (entry.remote) {
+      // An entry that brings its own Authorization header signs in with that: no sign-in of Quo's is added to it.
+      const own = Object.keys(entry.headers).some(name => name.toLowerCase() === 'authorization');
+      client = new RemoteClient({ name: entry.name, url: entry.url, headers: entry.headers, version: this.version, auth: own ? null : this.authFor(entry), ...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}) });
+    } else {
+      // Scrubbed like Code mode's commands (no tokens or keys of Quo's own environment), plus what the person put in "env".
+      const env = { ...scrubbedEnv(this.env), ...entry.env };
+      client = new McpClient({ name: entry.name, command: entry.command, args: entry.args, env, cwd: entry.cwd ?? os.homedir(), version: this.version, platform: this.platform, ...(this.spawnImpl ? { spawnImpl: this.spawnImpl } : {}) });
+    }
     const run = { client, fingerprint: entry.fingerprint, state: 'starting', message: '' };
     this.running.set(entry.name, run);
     this.changed();
@@ -130,16 +172,74 @@ class McpManager extends EventEmitter {
       await client.start();
       if (this.running.get(entry.name) === run && run.state === 'starting') run.state = 'on';
     } catch (error) {
-      run.state = 'error';
-      run.message = error?.message ?? 'The tool server couldn’t be started.';
+      if (this.running.get(entry.name) !== run) return; // turned off or restarted meanwhile
+      const ownToken = entry.remote && client.auth === null;
+      if (entry.remote && error?.code === 'signin' && !ownToken) {
+        // The server wants a sign-in: it waits, turned on, until the person signs in (signIn below).
+        run.state = 'signin';
+        run.message = 'Sign in to use it.';
+        run.challenge = error.challenge ?? {};
+      } else {
+        run.state = 'error';
+        run.message = error?.code === 'signin' ? 'The server refused the token in "headers" in the file.' : error?.message ?? 'The tool server couldn’t be started.';
+      }
       client.close();
     }
     this.indexTools();
     this.changed();
   }
 
+  /**
+   * Signs in to a server on the web that asked for it. `confirm` is a native dialog naming the sign-in service; `open`
+   * shows its page in the person's browser. The sign-in is kept by tokens.js, and the server is connected to again.
+   */
+  async signIn(name, { confirm, open }) {
+    const entry = this.entry(name);
+    const run = this.running.get(name);
+    if (!entry?.remote || !this.tokens) throw new Error('not_a_web_server');
+    if (!this.isOn(entry) || !run) throw new Error('not_on');
+    if (this.signing.has(name)) return this.state();
+    const controller = new AbortController();
+    this.signing.set(name, controller);
+    this.changed();
+    try {
+      const record = await this.sign.signIn({ entry, challenge: run.challenge ?? {}, confirm, open, signal: controller.signal });
+      await this.tokens.set(name, record);
+      this.signedIn.add(name);
+    } catch (error) {
+      if (this.running.get(name) === run && error?.code !== 'declined' && error?.code !== 'stopped') run.message = `${error instanceof oauth.OAuthError ? error.message : 'The sign-in didn’t work.'} Sign in to try again.`;
+      this.changed();
+      return this.state();
+    } finally {
+      this.signing.delete(name);
+    }
+    // Connected to again, now with the sign-in.
+    if (this.running.get(name) === run && this.isOn(entry)) {
+      this.stopOne(name);
+      await this.startOne(entry);
+    }
+    this.changed();
+    return this.state();
+  }
+
+  /** Forgets the sign-in kept for a server on the web, and connects again without it (which asks for a new one). */
+  async signOut(name) {
+    const entry = this.entry(name);
+    if (!entry?.remote || !this.tokens) throw new Error('not_a_web_server');
+    this.signing.get(name)?.abort();
+    await this.tokens.clear(name);
+    this.signedIn.delete(name);
+    if (this.running.has(name)) {
+      this.stopOne(name);
+      if (this.isOn(entry)) await this.startOne(entry);
+    }
+    this.changed();
+    return this.state();
+  }
+
   stopOne(name) {
     const run = this.running.get(name);
+    this.signing.get(name)?.abort();
     if (!run) return;
     this.running.delete(name);
     run.client.close();
@@ -168,7 +268,7 @@ class McpManager extends EventEmitter {
 
   describe(name) {
     const tool = this.tools.get(name);
-    return tool ? { server: tool.server, tool: tool.tool } : null;
+    return tool ? { server: tool.server, tool: tool.tool, web: Boolean(this.entry(tool.server)?.remote) } : null;
   }
 
   /** Definitions for models, as the agent's own tools are given (shared/agentTools.ts). */
@@ -187,6 +287,16 @@ class McpManager extends EventEmitter {
       const text = resultText(result, maxChars);
       return { ok: result?.isError !== true, text, display: { ...display, ...(result?.isError ? { error: true } : {}) } };
     } catch (error) {
+      // A sign-in that stopped working in the middle of things: the server waits for a new one, and its tools go.
+      if (error?.code === 'signin' && run.client.auth) {
+        run.state = 'signin';
+        run.message = 'Sign in to use it.';
+        run.challenge = error.challenge ?? {};
+        this.signedIn.delete(tool.server);
+        this.indexTools();
+        this.changed();
+        return { ok: false, text: 'That tool server needs the user to sign in again, in Settings → Tool servers.', display: { ...display, error: true } };
+      }
       return { ok: false, text: error?.message ?? 'The tool server didn’t answer.', display: { ...display, error: true } };
     }
   }

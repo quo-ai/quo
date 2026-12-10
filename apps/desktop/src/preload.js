@@ -39,6 +39,9 @@ contextBridge.exposeInMainWorld('quoDesktop', {
     state: () => invoke('mcp:state'),
     tools: () => invoke('mcp:tools'),
     set: (name, on) => invoke('mcp:set', { name: String(name), on: on === true }),
+    // A server on the web that asks for a sign-in: main shows which service the browser opens, and keeps the sign-in.
+    signIn: name => invoke('mcp:signin', { name: String(name) }),
+    signOut: name => invoke('mcp:signout', { name: String(name) }),
     reload: () => invoke('mcp:reload'),
     edit: () => invoke('mcp:edit'),
     call: (chatId, name, args) => invoke('mcp:call', { chatId: String(chatId), name: String(name), args }),

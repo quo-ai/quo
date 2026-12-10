@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FileCog, RefreshCw } from 'lucide-react';
+import { FileCog, LogIn, LogOut, RefreshCw } from 'lucide-react';
 import { NativeError, unwrap, type NativeResult, type ToolServer, type ToolServersState } from '../native';
 import { toast } from './Toasts';
 import { Toggle } from './Toggle';
@@ -12,6 +12,9 @@ const EXAMPLE = `{
     "files": {
       "command": "npx",
       "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/a/folder"]
+    },
+    "on-the-web": {
+      "url": "https://example.com/mcp"
     }
   }
 }`;
@@ -19,7 +22,8 @@ const EXAMPLE = `{
 /** What a server is doing, in words. */
 function stateText(server: ToolServer): string {
   if (server.state === 'on') return server.tools.length ? `On: ${server.tools.map(tool => tool.name).join(', ')}` : 'On, with no tools';
-  if (server.state === 'starting') return 'Starting…';
+  if (server.state === 'starting') return server.web ? 'Connecting…' : 'Starting…';
+  if (server.state === 'signin') return server.signingIn ? 'Finish signing in in your browser…' : server.message ?? 'Sign in to use it.';
   if (server.state === 'disabled') return 'Turned off in the file ("disabled": true)';
   return server.message ?? (server.state === 'error' ? 'It stopped.' : 'Off');
 }
@@ -48,7 +52,7 @@ export function ToolServers() {
   if (!servers || !state) return null;
   return (
     <div className="storage-box">
-      <p>Tool servers (MCP) give models more tools, such as your calendar, GitHub or a database. Add them to Quo’s tool servers file, in the same form other apps use. Turning one on shows exactly what it runs, and Quo asks before each of its tools is used. What a tool returns goes to the chat’s model.</p>
+      <p>Tool servers (MCP) give models more tools, such as your calendar, GitHub or a database. Add them to Quo’s tool servers file, in the same form other apps use: a program on this computer ("command"), or a server on the web ("url"). Turning one on shows exactly what it runs, and Quo asks before each of its tools is used. What a tool returns goes to the chat’s model.</p>
       {state.problem && <p className="note tool-server-problem">{state.problem}</p>}
       {state.servers.length === 0
         ? (
@@ -65,7 +69,18 @@ export function ToolServers() {
                   <span className="grow"><span className="title">{server.name}</span><span className="sub">{stateText(server)}</span></span>
                 </div>
               )
-              : <Toggle key={server.name} label={server.name} detail={stateText(server)} on={server.state === 'on' || server.state === 'starting'} onChange={on => void run(() => servers.set(server.name, on))} />))}
+              : (
+                <div key={server.name}>
+                  <Toggle label={server.name} detail={stateText(server)} on={server.state === 'on' || server.state === 'starting' || server.state === 'signin'} onChange={on => void run(() => servers.set(server.name, on))} />
+                  {/* A server on the web: signing in happens in the person's browser, after the desktop app's own dialog. */}
+                  {server.web && server.state === 'signin' && !server.signingIn && servers.signIn && (
+                    <div className="model-actions tool-server-sign"><button type="button" className="btn btn-glass press small" onClick={() => void run(() => servers.signIn!(server.name))}><LogIn size={14} /> Sign in</button></div>
+                  )}
+                  {server.web && server.signedIn && server.state === 'on' && servers.signOut && (
+                    <div className="model-actions tool-server-sign"><button type="button" className="btn btn-ghost press small" onClick={() => void run(() => servers.signOut!(server.name))}><LogOut size={14} /> Sign out</button></div>
+                  )}
+                </div>
+              )))}
           </div>
         )}
       <div className="model-actions tool-server-actions">

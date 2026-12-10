@@ -1,0 +1,15 @@
+{
+  "client_id": "https://quo.computer/oauth/desktop.json",
+  "client_name": "Quo",
+  "client_uri": "https://quo.computer",
+  "logo_uri": "https://quo.computer/assets/apple-touch-icon.png",
+  "redirect_uris": [
+    "http://127.0.0.1:41751/callback",
+    "http://127.0.0.1:41752/callback",
+    "http://127.0.0.1:41753/callback"
+  ],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none",
+  "application_type": "native"
+}

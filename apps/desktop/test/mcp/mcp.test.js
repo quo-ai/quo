@@ -39,6 +39,7 @@ describe('the tool servers file', () => {
     fs.writeFileSync(file, JSON.stringify({ mcpServers: {
       github: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], env: { GITHUB_TOKEN: 'x' } },
       remote: { url: 'https://example.com/mcp' },
+      neither: { args: ['x'] },
       'bad name!': { command: 'x' },
       words: { command: 'x', args: 'not a list' },
       settings: { command: 'x', env: { 'BAD-NAME': 'v' } },
@@ -47,8 +48,10 @@ describe('the tool servers file', () => {
     const { servers } = await readConfig(file);
     assert.equal(servers[0].command, 'npx');
     assert.match(servers[0].fingerprint, /^[0-9a-f]{64}$/);
-    assert.deepEqual(servers.slice(1).map(server => Boolean(server.problem)), [true, true, true, true, true]);
-    assert.match(servers[1].problem, /run on this computer/);
+    // A server on the web is an entry too (remote.test.js); one with neither a command nor an address is not.
+    assert.deepEqual({ remote: servers[1].remote, url: servers[1].url }, { remote: true, url: 'https://example.com/mcp' });
+    assert.deepEqual(servers.slice(2).map(server => Boolean(server.problem)), [true, true, true, true, true]);
+    assert.match(servers[2].problem, /no "command" to run and no "url"/);
   });
 
   it('gives an entry a new fingerprint whenever what it runs changes', () => {

@@ -20,9 +20,14 @@ export interface LocalServerState { on: boolean; port: number; address: string; 
 /** A tool server (MCP) from the person's own file, as main describes it: never what it runs or its settings. */
 export interface ToolServer {
   name: string;
-  state: 'off' | 'starting' | 'on' | 'error' | 'changed' | 'disabled' | 'problem';
+  /** `signin`: a server on the web that is on and waits for the person to sign in to it. */
+  state: 'off' | 'starting' | 'on' | 'error' | 'changed' | 'disabled' | 'problem' | 'signin';
   message?: string;
   tools: { name: string; description: string }[];
+  /** A server on the web (the page is never told its address), whether a sign-in is kept for it, and whether one is under way. */
+  web?: boolean;
+  signedIn?: boolean;
+  signingIn?: boolean;
 }
 export interface ToolServersState { servers: ToolServer[]; problem?: string }
 
@@ -310,6 +315,9 @@ declare global {
         state: () => Promise<NativeResult<ToolServersState>>;
         tools: () => Promise<NativeResult<unknown>>;
         set: (name: string, on: boolean) => Promise<NativeResult<ToolServersState>>;
+        /** Sign in to, or forget the sign-in for, a server on the web. Apps before 1.9.0 lack them. */
+        signIn?: (name: string) => Promise<NativeResult<ToolServersState>>;
+        signOut?: (name: string) => Promise<NativeResult<ToolServersState>>;
         reload: () => Promise<NativeResult<ToolServersState>>;
         edit: () => Promise<NativeResult<boolean>>;
         call: (chatId: string, name: string, args: Record<string, unknown>) => Promise<NativeResult<{ ok: boolean; text: string; display?: Record<string, unknown> & { kind?: string } }>>;
