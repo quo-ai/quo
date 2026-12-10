@@ -13,6 +13,9 @@ export interface CommandState {
   thinking: string;
   canSummarize: boolean;
   canUndo: boolean;
+  /** Code mode in a folder with a model that can keep to a goal (agent/goal.ts), and whether this chat has one. */
+  canGoal?: boolean;
+  hasGoal?: boolean;
 }
 
 export interface CommandActions {
@@ -47,6 +50,7 @@ export function buildCommands(state: CommandState, actions: CommandActions): Com
     state.codeOn && { name: 'plan', hint: `Plan mode: Quo only reads (now ${on(state.plan)})`, run: actions.togglePlan },
     state.codeOn && !state.busy && { name: 'folder', hint: 'Choose another project folder', run: actions.chooseFolder },
     state.canUndo && { name: 'undo', hint: 'Put back the files the last reply changed', run: actions.undo },
+    Boolean(state.canGoal) && { name: 'goal', hint: state.hasGoal ? 'Change the goal, or clear it with /goal off' : 'Keep working until a goal is met: /goal the tests pass', fills: '/goal ', run: () => {} },
     state.canThink && { name: 'think', hint: `Change how much it thinks (now ${state.thinking})`, run: actions.toggleThinking },
     { name: 'image', aliases: ['draw', 'img'], hint: 'Make an image: /image a fox in the snow at dawn', fills: '/image ', run: () => {} },
     { name: 'model', hint: 'Choose a model', run: actions.models },

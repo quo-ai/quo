@@ -182,6 +182,14 @@
 .question-option .sub { font-size: var(--t-small); color: var(--ink-2); font-weight: var(--w-body); }
 .question-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--t-meta); color: var(--ink-3); }
 
+/* The chat's goal (ui/chat/GoalBar.tsx), above the message box while one is set. Inside .composer-wrap, so it takes clicks itself. */
+.goal { pointer-events: auto; margin: 0 0 8px; padding: 8px 6px 8px 12px; border-radius: var(--r-card); display: grid; gap: 2px; }
+.goal-head { display: flex; align-items: center; gap: 8px; font-size: var(--t-small); color: var(--ink); }
+.goal-head > svg { flex: none; color: var(--ink-3); }
+.goal-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-label { font-weight: var(--w-strong); }
+.goal-state { margin: 0; padding-right: 8px; font-size: var(--t-meta); color: var(--ink-3); overflow-wrap: anywhere; }
+
 /* Messages queued while a reply runs (ui/chat/QueuedMessages.tsx), above the message box. Inside .composer-wrap, so it
    takes clicks itself. */
 .queued { pointer-events: auto; margin: 0 0 8px; padding: 8px 10px; border-radius: var(--r-card); display: grid; gap: 6px; }

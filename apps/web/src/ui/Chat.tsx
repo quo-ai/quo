@@ -42,6 +42,8 @@ import { useRewind } from './chat/useRewind';
 import { useChatTools } from './chat/useChatTools';
 import { enqueue, joinQueued, removeQueued, takeQueued, takeSteering, useQueued } from '../chat/queue';
 import { answer, skip, useQuestion } from '../agent/questions';
+import { asGoal, clearGoal, goalOf, interruptCheck, pauseGoal, setGoal } from '../agent/goal';
+import { useGoalRunner } from './chat/useGoalRunner';
 
 /** The free model's daily searches running out is said once, not after every reply. */
 let searchLimitShown = false;
@@ -143,6 +145,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     if (!conversation) return;
     // Only with nothing typed in the meantime: what is in the box is never pushed aside.
     if (busy && !sendingNow.current && unanswered(conversation.messages) && composer.current?.isEmpty()) withdrawn.current.add(conversation.id);
+    // A stopped reply pauses the chat's goal: Quo sends nothing more by itself until the person resumes it.
+    if (busy) pauseGoal(conversation.id, 'Paused: you stopped the reply.');
     const local = stopRun(conversation.id);
     code?.stop();
     if (local) void localEngine.stop();
@@ -164,7 +168,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
 
   const { remakeImage, summarizeConversation, takeBack, copyLast } = useChatTools({ choice, conversation, messages, busy, code, undo, setUndo, onChange });
 
-  async function run(base: Conversation | null, userText: string, created: boolean, sent: Attachment[] = [], started: CodeSession | null = null) {
+  async function run(base: Conversation | null, userText: string, created: boolean, sent: Attachment[] = [], started: CodeSession | null = null, goal?: string) {
     if (!choice) return;
     // A folder added just for this message (it is not in this render's state yet), else the chat's own.
     const code = started ?? codeMode.code;
@@ -189,6 +193,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     });
     onChange(current, true, created);
     if (code) rememberChatProject(current.id, code.project.id);
+    if (goal) setGoal(current.id, goal); // "/goal …": checked when this reply ends (agent/goal.ts)
     // This reply's own controller and status (chat/runs.ts): Stop, and every route below, use them.
     const chatId = current.id;
     const controller = startRun(chatId, choice.kind === 'local');
@@ -330,6 +335,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       thinking: LEVEL_LABEL[thinking],
       canSummarize: Boolean(conversation) && modelMessages(messages).length >= 2,
       canUndo: Boolean(undo) && !busy,
+      canGoal: Boolean(code) && choice?.kind !== 'local' && !codeSupport(choice).light,
+      hasGoal: Boolean(goalOf(conversation?.id)),
     },
     {
       newChat: () => onAction('new-chat'),
@@ -349,16 +356,28 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
   );
 
   const send = async (text: string, attachments: Attachment[] = []) => {
+    // "/goal the tests pass" sets a goal for this chat and sends it as the request; "/goal off" clears it.
+    const command = asGoal(text);
+    let objective: string | undefined;
+    if (command) {
+      if ('clear' in command) return void (conversation && clearGoal(conversation.id));
+      if (!code || choice?.kind === 'local' || codeSupport(choice).light) return void toast('A goal needs Code mode in a folder, with a cloud model or your own key.');
+      if (busy && conversation) return void (setGoal(conversation.id, command.objective), toast('Goal set. Quo checks it when this reply ends.'));
+      objective = text = command.objective;
+    }
     if (busy && conversation) return enqueue(conversation.id, text, attachments);
     if (busy || !choice) return;
+    // A message of the person's own takes over from a goal check that is still running.
+    if (conversation) interruptCheck(conversation.id);
     let base = conversation;
     // Nearly full: make room first, as the person chose (it can be turned off in the memory menu).
     const full = usage ? ratio(usage) : null;
     if (base && autoSummarize() && full !== null && full >= SUMMARIZE_AT && modelMessages(base.messages).length >= MIN_MESSAGES) base = (await summarizeConversation(base, true)) ?? base;
     // A chat that worked in a folder before goes back to it. Otherwise the model decides whether a request needs one (open_project).
     const session = !code && (attachments.length === 0 || loopTakesFiles(choice)) && chatProject(conversation?.id) ? await codeMode.resume() : null;
-    void run(base, text, !conversation, attachments, session);
+    void run(base, text, !conversation, attachments, session, objective);
   };
+  const goals = useGoalRunner({ conversation, choice, busy, failed: Boolean(failure), queued: queue.length, send: text => void send(text) });
 
   // The reply has ended (or the chat opened idle) with messages waiting: they go out now, as one message, in order.
   useEffect(() => {
@@ -416,6 +435,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
         freeLeft={cloud && choice.model.free && account ? account.free.remaining : null}
         blocked={choice?.kind === 'local' && offlineBusyElsewhere(conversation?.id) ? 'Your offline model is still answering in another chat. Wait for it, or stop it there.' : null}
         onSend={send}
+        goal={goals.goal ? { goal: goals.goal, onClear: goals.clear, onResume: goals.resume } : null}
         asking={question && conversation ? { question, onAnswer: words => void answer(conversation.id, words), onSkip: () => void skip(conversation.id) } : null}
         queue={conversation ? {
           items: queue,

@@ -22,6 +22,8 @@ import type { ChatStatus } from './types';
 import type { CodeMode } from './useCodeMode';
 import { QueuedMessages } from './QueuedMessages';
 import { QuestionCard } from './QuestionCard';
+import { GoalBar } from './GoalBar';
+import type { Goal } from '../../agent/goal';
 import type { Question } from '../../agent/questions';
 import type { Queued } from '../../chat/queue';
 import { useAttachments } from './useAttachments';
@@ -53,6 +55,13 @@ export interface ComposerQuestion {
   onSkip: () => void;
 }
 
+/** The chat's goal (agent/goal.ts), shown above the message box while there is one. */
+export interface ComposerGoal {
+  goal: Goal;
+  onClear: () => void;
+  onResume: () => void;
+}
+
 interface ComposerProps {
   /** The model menu, first in the row of controls. */
   choice: ModelChoice | null;
@@ -77,11 +86,12 @@ interface ComposerProps {
   /** Messages sent while a reply runs wait here (chat/queue.ts). */
   queue?: ComposerQueue;
   asking?: ComposerQuestion | null;
+  goal?: ComposerGoal | null;
 }
 
 /** The message box and the row of controls under it. */
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { choice, status, conversationId, codeMode, context, commands, lastUserText, thinking, thinkingLevels, onThinking, freeLeft, blocked, onSend, onStop, queue, asking },
+  { choice, status, conversationId, codeMode, context, commands, lastUserText, thinking, thinkingLevels, onThinking, freeLeft, blocked, onSend, onStop, queue, asking, goal },
   ref,
 ) {
   const [input, setInput] = useState('');
@@ -227,6 +237,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       )}
       {slashOpen && <CommandList items={slash} index={slashIndex} onHover={setSlashIndex} onRun={runCommand} />}
       <MentionList items={mentions.items} index={mentions.index} onHover={mentions.setIndex} onPick={mentions.choose} />
+      {goal && <GoalBar goal={goal.goal} onClear={goal.onClear} onResume={goal.onResume} />}
       {asking && <QuestionCard question={asking.question} onAnswer={asking.onAnswer} onSkip={asking.onSkip} />}
       {queue && <QueuedMessages queue={queue} />}
       <form className={`composer glass${files.dragging ? ' dragging' : ''}${busy ? ' busy' : ''}`} data-where={cloud ? 'cloud' : choice?.kind === 'own' ? 'own' : 'device'} onSubmit={event => { event.preventDefault(); send(); }} {...files.dropTarget}>
