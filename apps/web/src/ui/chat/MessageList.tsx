@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type RefObject, type UIEvent } from 'react';
-import { Brain, Check, Copy, CornerUpLeft, Layers, Pencil, RotateCcw, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { Check, Copy, CornerUpLeft, Layers, Pencil, RotateCcw, Undo2, Volume2, VolumeX } from 'lucide-react';
 import type { CodeSession } from '../../agent/session';
 import { laterMessages } from '../../chat/rewind';
 import type { GeneratedImage, Message } from '../../chat/types';
@@ -15,6 +15,7 @@ import { MessageAttachments } from '../Attachments';
 import { Markdown } from '../Markdown';
 import { GeneratedImages } from './GeneratedImages';
 import { Sources } from './Sources';
+import { Thinking } from './Thinking';
 import { QuoMark } from '../QuoMark';
 import { toast } from '../Toasts';
 import { FailureCard } from './FailureCard';
@@ -166,12 +167,7 @@ export function MessageList({ conversationId, messages, busy, choice, code, fail
                 <Undo2 size={14} /> Undo {undo.count === 1 ? 'the change' : `${undo.count} changes`}
               </button>
             )}
-            {message.reasoning && (
-              <details className={`reasoning${streaming && !message.content ? ' thinking' : ''}`} open={!message.content}>
-                <summary><Brain size={14} /> {message.content ? 'Thought process' : 'Thinking…'}</summary>
-                <Markdown text={message.reasoning} muted live={streaming && !message.content} />
-              </details>
-            )}
+            {message.reasoning && <Thinking text={message.reasoning} live={streaming && !message.content} />}
             {message.content
               ? <Markdown text={message.content} live={streaming} />
               : streaming && !message.reasoning && !message.images?.length && !message.steps?.some(step => step.status === 'running') && <div className="typing" role="status" aria-label={workingLabel(message) || 'Working'}><span className="bar" /><span className="block" /><span className="typing-label">{workingLabel(message)}</span></div>}

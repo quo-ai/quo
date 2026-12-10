@@ -17,6 +17,12 @@
 .reasoning summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: var(--t-meta); font-weight: var(--w-strong); color: var(--ink-3); padding: 5px 11px; border-radius: var(--r-pill); background: var(--sheet-2); }
 .reasoning summary::-webkit-details-marker { display: none; }
 .reasoning[open] summary { margin-bottom: 10px; }
+/* While it thinks: one line, the newest of its thinking cut short beside the label and the time. */
+.reasoning.thinking summary { max-width: 100%; }
+.reasoning.thinking summary::after { flex: none; }
+.reasoning-label, .reasoning-time { flex: none; }
+.reasoning-time { font-weight: var(--w-body); font-variant-numeric: tabular-nums; }
+.reasoning-now { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--w-body); }
 .reasoning .md { padding-left: 14px; border-left: 2px solid color-mix(in oklab, var(--indigo) 30%, transparent); }
 
 
