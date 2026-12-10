@@ -148,6 +148,26 @@ export const AGENT_TOOLS: AgentTool[] = [
     },
   },
   {
+    name: 'ask_user',
+    description: 'Ask the user one question and wait for the answer. Use it only when you cannot go on without a decision that is theirs to make, and the answer changes what you do. Give 2 to 4 short options when you can, the one you recommend first. The user can also answer in their own words, or skip the question. Do not ask for permission to edit files or run commands: Quo asks the user for those. Do not ask what you can find out with the other tools.',
+    parameters: {
+      type: 'object',
+      properties: {
+        question: { type: 'string', description: 'The question, in one or two sentences.' },
+        options: {
+          type: 'array',
+          description: 'Up to 4 answers to choose from.',
+          items: {
+            type: 'object',
+            properties: { label: { type: 'string', description: 'The answer, in a few words.' }, description: { type: 'string', description: 'What choosing it means, in one sentence.' } },
+            required: ['label'],
+          },
+        },
+      },
+      required: ['question'],
+    },
+  },
+  {
     name: 'open_project',
     description: 'Start work in a project folder on the user’s computer, to read and change their files and run commands. The user approves every change and command. Call it when the request needs their own files or code, or asks you to make files, a script, a website or an app. Do not call it for general questions, or for code you can show in your reply. kind "existing" uses their project; kind "new" makes an empty folder for something new. If they do not choose a folder, continue as a normal chat.',
     parameters: {
@@ -240,6 +260,8 @@ export const AGENT_TOOLS: AgentTool[] = [
 ];
 
 export const AGENT_TOOL_NAMES = AGENT_TOOLS.map(tool => tool.name);
+/** The question tool, which the page answers itself (src/agent/questions.ts): only the main agent in a project gets it. */
+export const ASK_TOOL = 'ask_user';
 export const WEB_TOOLS = ['web_search', 'fetch_url'];
 export const READ_ONLY_TOOLS = ['list_directory', 'read_file', 'find_files', 'search_text'];
 /**

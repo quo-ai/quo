@@ -21,6 +21,8 @@ import { useVoiceInput } from '../useVoiceInput';
 import type { ChatStatus } from './types';
 import type { CodeMode } from './useCodeMode';
 import { QueuedMessages } from './QueuedMessages';
+import { QuestionCard } from './QuestionCard';
+import type { Question } from '../../agent/questions';
 import type { Queued } from '../../chat/queue';
 import { useAttachments } from './useAttachments';
 import { toast } from '../Toasts';
@@ -42,6 +44,13 @@ export interface ComposerQueue {
   onRemove: (id: string) => void;
   onEdit: (id: string) => void;
   onSendNow: () => void;
+}
+
+/** A question the model is waiting on (agent/questions.ts): what is sent while it waits is the answer. */
+export interface ComposerQuestion {
+  question: Question;
+  onAnswer: (words: string) => void;
+  onSkip: () => void;
 }
 
 interface ComposerProps {
@@ -67,11 +76,12 @@ interface ComposerProps {
   onStop: () => void;
   /** Messages sent while a reply runs wait here (chat/queue.ts). */
   queue?: ComposerQueue;
+  asking?: ComposerQuestion | null;
 }
 
 /** The message box and the row of controls under it. */
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { choice, status, conversationId, codeMode, context, commands, lastUserText, thinking, thinkingLevels, onThinking, freeLeft, blocked, onSend, onStop, queue },
+  { choice, status, conversationId, codeMode, context, commands, lastUserText, thinking, thinkingLevels, onThinking, freeLeft, blocked, onSend, onStop, queue, asking },
   ref,
 ) {
   const [input, setInput] = useState('');
@@ -161,6 +171,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     const trimmed = input.trim();
     if ((!trimmed && !files.attachments.length) || !choice || (busy && !queue)) return;
     if (blocked && !busy) return void toast(blocked);
+    // The model is waiting on a question: what the person writes is their answer to it.
+    if (asking && trimmed) {
+      setInput('');
+      return asking.onAnswer(trimmed);
+    }
     const sent = files.attachments;
     setInput('');
     files.clear();
@@ -212,6 +227,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       )}
       {slashOpen && <CommandList items={slash} index={slashIndex} onHover={setSlashIndex} onRun={runCommand} />}
       <MentionList items={mentions.items} index={mentions.index} onHover={mentions.setIndex} onPick={mentions.choose} />
+      {asking && <QuestionCard question={asking.question} onAnswer={asking.onAnswer} onSkip={asking.onSkip} />}
       {queue && <QueuedMessages queue={queue} />}
       <form className={`composer glass${files.dragging ? ' dragging' : ''}${busy ? ' busy' : ''}`} data-where={cloud ? 'cloud' : choice?.kind === 'own' ? 'own' : 'device'} onSubmit={event => { event.preventDefault(); send(); }} {...files.dropTarget}>
         <AttachmentChips items={files.attachments} onRemove={files.remove} />

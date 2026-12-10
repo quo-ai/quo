@@ -99,8 +99,8 @@ describe('helpers asked for together', () => {
 });
 
 describe('a helper that makes a change', () => {
-  it('edits and runs commands through the session, and can never commit, push, start helpers, open folders or search', async () => {
-    const every = ['list_directory', 'read_file', 'find_files', 'search_text', 'edit_file', 'write_file', 'run_command', 'command_output', 'stop_command', 'git_commit', 'git_push', 'task', 'open_project', 'web_search', 'mcp__github__create_issue'];
+  it('edits and runs commands through the session, and can never commit, push, start helpers, open folders, search or question the person', async () => {
+    const every = ['list_directory', 'read_file', 'find_files', 'search_text', 'edit_file', 'write_file', 'run_command', 'command_output', 'stop_command', 'git_commit', 'git_push', 'task', 'open_project', 'web_search', 'ask_user', 'mcp__github__create_issue'];
     const tries = every.map((name, i) => call(`c${i}`, name, { path: 'a.ts' }));
     const h = helper([reply({ toolCalls: tries, finish: 'tool_calls' }), reply({ content: 'Changed a.ts:3.' })]);
     const result = await runSubagent({ description: 'fix it', prompt: 'Fix the bug in a.ts', kind: 'change' }, { ...h.deps, tools: every });

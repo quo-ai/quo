@@ -1,4 +1,4 @@
-import { AGENT_MAX_MESSAGES, CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
+import { AGENT_MAX_MESSAGES, ASK_TOOL, CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
 import { runAgent, countChanges, CONTEXT_CHARS } from '../agent/loop';
 import { agentContextChars, askLocalAgentModel, prepareLocalAgent } from '../agent/local';
 import { AGENT_MAX_TOKENS, askOwnAgentModel } from '../agent/own';
@@ -24,6 +24,7 @@ import { CLOUD_CONTEXT, type ModelChoice } from '../models';
 import { allowUserUrls, runWebTool } from '../web/run';
 import { buildContext } from './context';
 import { agentHistory } from '../agent/history';
+import { ask as askPerson } from '../agent/questions';
 import { withDetails } from '../providers/details';
 import { loopTakesFiles } from '../agent/route';
 import { forModel, takesToolImages } from '../agent/toolImages';
@@ -111,7 +112,8 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
   // The free model's Code mode is small on purpose (few steps, a short conversation, no helpers or summaries).
   const light = choice.kind === 'cloud' && choice.model.free && !choice.model.agent;
   // Helpers (the task tool) are for models with room to spare: not offline ones, whose window is small, nor the free one.
-  const toolsNow = () => (!session ? [FOLDER_TOOL, ...(webBefore ? WEB_TOOLS : [])] : choice.kind === 'local' || light ? session.tools : [...session.tools, TASK_TOOL]);
+  // The question tool goes with them (agent/questions.ts), and needs the chat it is asked in.
+  const toolsNow = () => (!session ? [FOLDER_TOOL, ...(webBefore ? WEB_TOOLS : [])] : choice.kind === 'local' || light ? session.tools : [...session.tools, TASK_TOOL, ...(chatId ? [ASK_TOOL] : [])]);
   // Tools from tool servers the person turned on (desktop), beside Quo's own; not for the free model, whose tokens Quo pays.
   const toolServers = light ? [] : await toolServersFor(choice.kind === 'local');
   // Web search turned on or off since this chat's last message: say so, or the model may repeat what it said before.
@@ -179,6 +181,8 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       if (isToolServerTool(name)) return session ? session.run(name, args) : runToolServerTool(chatId ?? 'chat', name, args, signal);
       if (!session) return { ok: false, text: 'No folder is open yet. Call open_project first if the request needs the person’s files.', display: { kind: 'error' } };
       const active = session;
+      // A question for the person: answered in the page, by them alone. Only offered above, so only asked from there.
+      if (name === ASK_TOOL) return chatId && toolsNow().includes(ASK_TOOL) ? askPerson(chatId, args, signal) : { ok: false, text: 'There’s no tool called ask_user.', display: { kind: 'error' } };
       // A picture read_file looked at goes on only to a model that can see it (agent/toolImages.ts).
       if (name !== TASK_TOOL) return forModel(await active.run(name, args), seesPictures);
       // A helper (agent/subagent.ts): one that looks reads only; one that makes a change has the session's editing tools

@@ -37,6 +37,7 @@ export function describeRunning(tool: string, args: Args): string {
     case 'run_command': return `Running ${clip(text(args.command), 50)}…`;
     case 'open_in_browser': return `Waiting for your OK to open ${clip(text(args.target), 50)}…`;
     case 'open_project': return args.kind === 'new' ? 'Making a folder for this…' : 'Looking for your project folder…';
+    case 'ask_user': return `Asking you: ${clip(text(args.question, 'a question'), 80)}`;
     case 'command_output': return `Checking ${text(args.id, 'a background command')}…`;
     case 'stop_command': return `Stopping ${text(args.id, 'a background command')}…`;
     case 'task': return args.kind === 'change' ? `Helper making a change: ${clip(text(args.description, 'a change'), 60)}…` : `Helper: ${clip(text(args.description, 'looking into it'), 60)}…`;
@@ -74,6 +75,8 @@ export function describeDone(tool: string, args: Args, result: ToolResult): Pick
       ? { status: 'done', title: `Still running after ${display.after}s, now in the background (${text(display.id)}): ${clip(text(display.command), 40)}`, detail: text(display.output) ? { kind: 'output', body: text(display.output) } : undefined }
       : { status: 'done', title: `Started ${clip(text(display.command), 50)} in the background (${text(display.id)})` };
     case 'background_output': return { status: 'done', title: `${text(display.id)} ${text(display.state)}: ${clip(text(display.command), 40)}`, detail: text(display.output) ? { kind: 'output', body: text(display.output) } : undefined };
+    // The question stays readable under the answer.
+    case 'answer': return { status: 'done', title: display.skipped ? 'You skipped its question' : `You answered: ${clip(text(display.answer), 70)}`, detail: text(display.question) ? { kind: 'note', body: text(display.question) } : undefined };
     case 'background_stop': return { status: 'done', title: `Stopped ${text(display.id)}: ${clip(text(display.command), 50)}` };
     case 'task': {
       // What the helper did, step by step, then its report: so its work can be opened, not only its answer.
@@ -127,6 +130,7 @@ function verb(tool: string, args: Args): string {
     case 'run_command': return `Running ${clip(text(args.command), 50)}`;
     case 'open_in_browser': return `Opening ${clip(text(args.target), 50)}`;
     case 'open_project': return args.kind === 'new' ? 'Making a folder' : 'Opening your project folder';
+    case 'ask_user': return 'Asking you a question';
     case 'command_output': return `Checking ${text(args.id, 'a background command')}`;
     case 'stop_command': return `Stopping ${text(args.id, 'a background command')}`;
     case 'task': return args.kind === 'change' ? `Helper making a change: ${clip(text(args.description, 'a change'), 60)}` : `Helper: ${clip(text(args.description, 'looking into it'), 60)}`;

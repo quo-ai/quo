@@ -40,6 +40,7 @@ import { toast } from './Toasts';
 import { useRewind } from './chat/useRewind';
 import { useChatTools } from './chat/useChatTools';
 import { enqueue, joinQueued, removeQueued, takeQueued, takeSteering, useQueued } from '../chat/queue';
+import { answer, skip, useQuestion } from '../agent/questions';
 
 /** The free model's daily searches running out is said once, not after every reply. */
 let searchLimitShown = false;
@@ -129,6 +130,11 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
 
   // Messages sent while a reply runs (chat/queue.ts). Stop gives them back to the box; Send now keeps them to send next.
   const queue = useQueued(conversation?.id);
+  // A question the model is waiting on (agent/questions.ts): the desktop app says so if Quo isn't in front.
+  const question = useQuestion(conversation?.id);
+  useEffect(() => {
+    if (question && conversation) announce('question', conversation.title);
+  }, [question?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const sendingNow = useRef(false);
   // Chats whose reply was stopped before the model wrote anything: the message goes back in the box (see run's end).
   const withdrawn = useRef(new Set<string>());
@@ -397,6 +403,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
         freeLeft={cloud && choice.model.free && account ? account.free.remaining : null}
         blocked={choice?.kind === 'local' && offlineBusyElsewhere(conversation?.id) ? 'Your offline model is still answering in another chat. Wait for it, or stop it there.' : null}
         onSend={send}
+        asking={question && conversation ? { question, onAnswer: words => void answer(conversation.id, words), onSkip: () => void skip(conversation.id) } : null}
         queue={conversation ? {
           items: queue,
           steering: Boolean(code),
