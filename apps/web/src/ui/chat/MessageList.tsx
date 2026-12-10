@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type RefObject, type UIEvent } from 'react';
-import { Check, Copy, CornerUpLeft, Layers, Pencil, RotateCcw, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { Check, Copy, CornerUpLeft, GitBranch, Layers, Pencil, RotateCcw, Undo2, Volume2, VolumeX } from 'lucide-react';
 import type { CodeSession } from '../../agent/session';
 import { laterMessages } from '../../chat/rewind';
 import type { GeneratedImage, Message } from '../../chat/types';
@@ -44,6 +44,8 @@ interface MessageListProps {
   onRemakeImage?: (messageId: string, image: GeneratedImage, want: 'device' | 'cloud') => void;
   /** Go back to an earlier reply: the messages after it go, with a moment to undo. */
   onGoBack: (messageId: string) => void;
+  /** A new chat from the messages up to this reply (chat/export.ts). */
+  onBranch: (messageId: string) => void;
   /** Code mode could start here (the desktop app, a model that can use tools): starters mix in things to build. */
   canBuild?: boolean;
   onAction: (action: ChatAction) => void;
@@ -67,7 +69,7 @@ function intro(choice: ModelChoice | null, code: CodeSession | null): string {
 }
 
 /** The conversation: a greeting with starters when it's empty, then every message, then a failed turn's next steps. */
-export function MessageList({ conversationId, messages, busy, choice, code, failure, offlineReady, signedIn, undo, scroller, onScroll, onSuggest, onRetry, onUndo, onEdit, onRemakeImage, onGoBack, canBuild = false, onAction }: MessageListProps) {
+export function MessageList({ conversationId, messages, busy, choice, code, failure, offlineReady, signedIn, undo, scroller, onScroll, onSuggest, onRetry, onUndo, onEdit, onRemakeImage, onGoBack, onBranch, canBuild = false, onAction }: MessageListProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   useEffect(() => setEditingId(null), [conversationId]);
@@ -191,6 +193,11 @@ export function MessageList({ conversationId, messages, busy, choice, code, fail
                 {!isLast && !busy && (
                   <button className="icon-btn press" onClick={() => onGoBack(message.id)} aria-label="Go back to this reply" title="Go back to here: the messages after this reply are removed">
                     <CornerUpLeft size={15} />
+                  </button>
+                )}
+                {!busy && (
+                  <button className="icon-btn press" onClick={() => onBranch(message.id)} aria-label="Branch from this reply" title="Branch: a new chat that starts with the messages up to here">
+                    <GitBranch size={15} />
                   </button>
                 )}
                 <ReplyWhere message={message} />

@@ -16,6 +16,7 @@ import { fixedTokens } from '../context/fixed';
 import { replyInCloud, replyOffline, replyOwn, replyWithAgent, replyWithWeb, type ReplyTarget } from '../chat/replies';
 import { settleSteps } from '../agent/settle';
 import { isBlank, unanswered } from '../chat/takeBack';
+import { branchChat, exportChat } from '../chat/export';
 import { makeImages } from '../images/make';
 import { hasImagesToMake, replyWithImage, replyWithImageFollowUp, showingImages } from '../images/reply';
 import { asImageAsk } from '../images/tags';
@@ -297,6 +298,16 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     }
   }
 
+  /** A new chat from this one's messages up to a reply, in the same folder, to try another direction (chat/export.ts). */
+  function branch(messageId: string) {
+    const next = conversation && branchChat(conversation, messageId);
+    if (!next) return;
+    const project = chatProject(conversation.id);
+    if (project) rememberChatProject(next.id, project);
+    onChange(next, true, true);
+    toast('This is a new chat, branched from that reply. The first one is unchanged.');
+  }
+
   const { editFrom, goBack, retry } = useRewind({ conversation, busy, run, onChange, focus: () => composer.current?.focus(), undo, setUndo, setFailure: next => setFailure(next) });
 
   // Moved to another model after a failure: run the message again on it.
@@ -325,6 +336,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       stop,
       retry,
       copy: () => void copyLast(),
+      save: () => conversation && exportChat(conversation),
       summarize: () => conversation && void summarizeConversation(conversation, false),
       toggleCode: () => void codeMode.toggle(),
       togglePlan: () => void codeMode.togglePlan(),
@@ -381,6 +393,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
         onEdit={editFrom}
         onRemakeImage={(messageId, image, want) => void remakeImage(messageId, image, want)}
         onGoBack={goBack}
+        onBranch={branch}
         onAction={onAction}
       />
       {!atBottom && messages.length > 0 && (

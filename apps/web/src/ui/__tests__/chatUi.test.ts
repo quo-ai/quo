@@ -45,7 +45,7 @@ describe('which commands apply', () => {
   });
 
   it('adds commands as they become possible', () => {
-    expect(names({ hasUserMessage: true, hasReply: true })).toEqual(['new', 'retry', 'copy', 'image', 'model', 'keys']);
+    expect(names({ hasUserMessage: true, hasReply: true })).toEqual(['new', 'retry', 'copy', 'export', 'image', 'model', 'keys']);
     expect(names({ canSummarize: true })).toContain('summarise');
     expect(names({ codeAvailable: true })).toContain('code');
     expect(names({ codeAvailable: true, codeOn: true })).toEqual(['new', 'code', 'plan', 'folder', 'image', 'model', 'keys']);

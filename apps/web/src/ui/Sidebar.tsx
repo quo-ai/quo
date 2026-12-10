@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Boxes, Cloud, Crown, Images, MonitorDown, PanelLeftClose, Plus, Search, Settings, Trash2, UserRound } from 'lucide-react';
+import { Boxes, Cloud, Crown, Download, Images, MonitorDown, PanelLeftClose, Plus, Search, Settings, Trash2, UserRound } from 'lucide-react';
 import type { Account } from '../cloud/account';
 import { groupConversations } from '../chat/groups';
+import { exportChat } from '../chat/export';
 import type { Conversation } from '../chat/types';
 import { useSyncStatus } from '../sync';
 import { QuoMark } from './QuoMark';
@@ -75,7 +76,10 @@ export function Sidebar({ conversations, currentId, installedCount, account, onO
                     {isRunning(conversation.id) && <><span className="chat-running" aria-hidden="true" /><span className="vh">, answering</span></>}
                     {conversation.messages.some(message => message.cloud || message.own) && <><Cloud size={13} className="chat-cloud" aria-hidden="true" /><span className="vh">, used a cloud model</span></>}
                   </button>
-                  <button className="icon-btn" onClick={() => onDelete(conversation)} aria-label={`Delete “${conversation.title}”`}>
+                  <button className="icon-btn" onClick={() => exportChat(conversation)} aria-label={`Save “${conversation.title}” as a file`} title="Save as a file">
+                    <Download size={15} />
+                  </button>
+                  <button className="icon-btn" onClick={() => onDelete(conversation)} aria-label={`Delete “${conversation.title}”`} title="Delete">
                     <Trash2 size={15} />
                   </button>
                 </div>
