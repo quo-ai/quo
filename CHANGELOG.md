@@ -2,6 +2,13 @@
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Desktop 1.9.2] - 2026-12-12
+
+### Changed
+- **Smoother while a reply is written** — the page no longer does more work as a reply grows: only the part still being written is read again, the page is updated at most 20 times a second, only the messages and chats that changed are drawn again, and code is coloured only where it grew. With a long reply on a busy computer, the page stays at 60 frames a second and the reply arrives up to twice as fast.
+- **The model gives way to your other programs** — in the desktop app, the model's own process runs below normal priority, so the window and your other programs stay smooth while it works on the processor. On an otherwise idle computer it is as fast as before.
+- **Less memory** — chats you aren't looking at are kept without their pictures and documents, which load when you open the chat. Nothing about how your chats are saved changes.
+
 ## [Desktop 1.9.1] - 2026-12-12
 
 ### Changed
