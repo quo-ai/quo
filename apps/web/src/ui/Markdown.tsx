@@ -1,4 +1,5 @@
 import { Suspense, createContext, lazy, memo, isValidElement, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import type { PluggableList } from 'unified';
 import { Check, Copy } from 'lucide-react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -7,8 +8,10 @@ import { fileRefFromHref, parseFileRef, type FileRef } from '../agent/fileRefs';
 import { CodeText } from '../code/CodeText';
 import { languageOf } from '../code/languages';
 import { hasMath, normalizeMath } from '../math/normalize';
+import type { MathPlugins } from '../math/load';
 import { useMath } from '../math/useMath';
-import { rehypeFresh, syncFresh, useFresh } from './fresh';
+import { NO_CHUNKS, chunksIn, rehypeFresh, syncFresh, useFresh, type Chunk } from './fresh';
+import { blocksOf, splitBlocks, type Split } from './markdownBlocks';
 import { MAX_DIAGRAM_CHARS } from '../diagram/frame';
 
 // Mermaid's own file loads in the diagram's frame the first time a reply has a diagram (diagram/).
@@ -96,23 +99,50 @@ const components: Components = {
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
 };
 
-const plugins = [remarkGfm];
+const PLUGINS: PluggableList = [remarkGfm];
+const withMath = new WeakMap<MathPlugins, PluggableList>();
+/** The remark plugins, the same list each time (markdownBlocks.ts keeps a parser per list). */
+function remarkPlugins(math: MathPlugins | null): PluggableList {
+  if (!math) return PLUGINS;
+  let plugins = withMath.get(math);
+  if (!plugins) withMath.set(math, (plugins = [remarkGfm, math.remark] as PluggableList));
+  return plugins;
+}
 
-/** `live` while the reply is being written: its newest words dissolve in, and a caret follows them (fresh.ts). */
+/** One block of a reply being written (markdownBlocks.ts): drawn again only when its text or its fresh words change. */
+const Block = memo(function Block({ text, plugins, math, chunks, caret }: { text: string; plugins: PluggableList; math: MathPlugins | null; chunks: Chunk[]; caret: boolean }) {
+  const rehype = [...(math ? [math.rehype] : []), ...(caret || chunks.length ? [rehypeFresh(chunks, caret)] : [])];
+  return <ReactMarkdown remarkPlugins={plugins} rehypePlugins={rehype} components={components}>{text}</ReactMarkdown>;
+});
+
+/**
+ * `live` while the reply is being written: its newest words dissolve in, and a caret follows them (fresh.ts). A reply
+ * being written is drawn block by block, and only its last block is parsed and drawn again (markdownBlocks.ts); it stays
+ * that way once finished, so nothing is drawn afresh when it ends. Other text is drawn whole.
+ */
 export const Markdown = memo(function Markdown({ text, muted = false, live = false }: { text: string; muted?: boolean; live?: boolean }) {
   const math = useMath(hasMath(text));
   const source = math ? normalizeMath(text) : text;
   const chunks = useFresh(source, live);
   const root = useRef<HTMLDivElement>(null);
+  const split = useRef<Split | null>(null);
   useLayoutEffect(() => {
     if (live && root.current) syncFresh(root.current);
   });
-  const rehype = [...(math ? [math.rehype] : []), ...(live ? [rehypeFresh(chunks)] : [])];
+  const plugins = remarkPlugins(math);
+  let body: ReactNode;
+  if (live || split.current) {
+    split.current = splitBlocks(split.current, source, plugins);
+    const blocks = blocksOf(split.current);
+    body = blocks.map((block, i) => (
+      <Block key={block.start} text={block.text} plugins={plugins} math={math} chunks={live ? chunksIn(chunks, block.start, block.start + block.text.length) : NO_CHUNKS} caret={live && i === blocks.length - 1} />
+    ));
+  } else {
+    body = <ReactMarkdown remarkPlugins={plugins} rehypePlugins={math ? [math.rehype] : []} components={components}>{source}</ReactMarkdown>;
+  }
   return (
     <div ref={root} className={muted ? 'md muted' : 'md'}>
-      <Writing.Provider value={live}>
-        <ReactMarkdown remarkPlugins={math ? [remarkGfm, math.remark] : plugins} rehypePlugins={rehype} components={components}>{source}</ReactMarkdown>
-      </Writing.Provider>
+      <Writing.Provider value={live}>{body}</Writing.Provider>
     </div>
   );
 });

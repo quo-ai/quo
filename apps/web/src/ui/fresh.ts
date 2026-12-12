@@ -88,13 +88,28 @@ const CARET: Element = { type: 'element', tagName: 'span', properties: { classNa
 
 /**
  * A rehype plugin for a reply being written: a caret (a block of dither) just after its last word, wherever that is (a
- * list inside a list, a heading, a quote, bold text), and its fresh text wrapped in `<span class="fresh" data-at>`.
+ * list inside a list, a heading, a quote, bold text), and its fresh text wrapped in `<span class="fresh" data-at>`. A
+ * reply is drawn block by block (markdownBlocks.ts): only its last block has the caret.
  */
-export const rehypeFresh = (chunks: Chunk[]) => () => (tree: Root) => {
-  const spot = lastWord(tree);
+export const rehypeFresh = (chunks: Chunk[], caret = true) => () => (tree: Root) => {
+  const spot = caret ? lastWord(tree) : null;
   if (spot && spot !== 'code') spot.parent.children.splice(spot.index, 0, { ...CARET });
   if (chunks.length) wrap(tree, chunks);
 };
+
+/**
+ * The chunks that touch the text from `start` to `end`, counted from `start` (a chunk that began before it covers its
+ * beginning). The same empty list when none do, so a block whose words have all arrived isn't drawn again.
+ */
+export const NO_CHUNKS: Chunk[] = [];
+export function chunksIn(chunks: Chunk[], start: number, end: number): Chunk[] {
+  const inside: Chunk[] = [];
+  chunks.forEach((chunk, i) => {
+    const until = chunks[i + 1]?.offset ?? Infinity;
+    if (chunk.offset < end && until > start) inside.push({ offset: Math.max(0, chunk.offset - start), at: chunk.at });
+  });
+  return inside.length ? inside : NO_CHUNKS;
+}
 
 const synced = new WeakMap<HTMLElement, number>();
 
