@@ -3,6 +3,7 @@ import { codePanel } from '../../agent/codePanel';
 import { AGENT_CONTEXT } from '../../agent/local';
 import type { CodeSession } from '../../agent/session';
 import { setRunStatus, startRun } from '../../chat/runs';
+import { whole } from '../../chat/store';
 import { summarize } from '../../chat/summary';
 import { newId, type Conversation, type GeneratedImage, type Message } from '../../chat/types';
 import { ApiError } from '../../cloud/api';
@@ -45,7 +46,9 @@ export function useChatTools({ choice, conversation, messages, busy, code, undo,
   async function remakeImage(messageId: string, image: GeneratedImage, want: 'device' | 'cloud') {
     if (!conversation || busy) return;
     const again: GeneratedImage = { id: newId(), prompt: image.prompt, aspect: image.aspect, status: 'creating', want };
-    let current: Conversation = { ...conversation, messages: conversation.messages.map(m => (m.id === messageId ? { ...m, images: [...(m.images ?? []).filter(one => !(one.choose && one.id === image.id)), again] } : m)) };
+    // The chat whole: a change to a picture starts from the one before it (chat/store.ts).
+    const chat = await whole(conversation);
+    let current: Conversation = { ...chat, messages: chat.messages.map(m => (m.id === messageId ? { ...m, images: [...(m.images ?? []).filter(one => !(one.choose && one.id === image.id)), again] } : m)) };
     onChange(current, true);
     const controller = startRun(current.id, false);
     try {

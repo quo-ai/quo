@@ -21,6 +21,9 @@ export interface Attachment {
   text?: string;
   /** Synced from another device, which keeps the file's contents. */
   omitted?: boolean;
+  /** Its contents (picture, document text) are on this device's disk and not in memory: a chat that isn't open is kept
+   *  without them (chat/store.ts). Never saved: saving puts the contents back. */
+  held?: { chars: number };
 }
 
 /** Fields another app (the phone app) put on a chat or message that this one doesn't use; kept so they survive a round trip. */
@@ -73,6 +76,8 @@ export interface GeneratedImage {
   edit?: boolean;
   status: 'creating' | 'done' | 'failed';
   dataUrl?: string;
+  /** The picture is on this device's disk and not in memory (see Attachment.held). Never saved. */
+  held?: true;
   /** The image model's name. */
   model?: string;
   /** Credits it used (0: one of the day's free images, or made on this computer). */

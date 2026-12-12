@@ -5,7 +5,8 @@ import { FilePanel } from './ui/FilePanel';
 import { allLocalModels, getLocalModel, LOCAL_MODELS, type LocalModel } from './catalog';
 import { refreshCustomModels, useCustomModels } from './customModels';
 import { nativeBridge } from './native';
-import { deleteConversation, listConversations, saveConversation } from './chat/store';
+import { deleteConversation, listChats, saveConversation } from './chat/store';
+import { useChatList } from './chat/useChatList';
 import { settleInterrupted } from './agent/settle';
 import type { Conversation } from './chat/types';
 import { getAccount, refreshAccount, subscribeAccount, type Account } from './cloud/account';
@@ -73,8 +74,8 @@ export function App() {
   const [selectedKey, setSelectedKey] = useState<string | null>(storedChoiceKey);
   const [catalog, setCatalog] = useState<CloudCatalog | null>(cachedCatalog);
   const [account, setAccount] = useState<Account | null>(null);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [currentId, setCurrentId] = useState<string | null>(null);
+  const { conversations, setConversations, current, onChange } = useChatList(currentId, setCurrentId);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [device, setDevice] = useState<DeviceProfile | null>(null);
   const [modelsOpen, setModelsOpen] = useState(false);
@@ -166,14 +167,14 @@ export function App() {
     void refreshCustomModels().then(initDownloads);
     void isPersisted().then(setPersisted);
     // Nothing runs at start: a reply the app closed during is over (agent/settle.ts).
-    void listConversations().then(list => setConversations(settleInterrupted(list))).catch(() => {});
+    void listChats().then(list => setConversations(settleInterrupted(list))).catch(() => {});
     void getDeviceProfile().then(setDevice);
     void loadCatalog().then(setCatalog);
     void refreshAccount();
     void refreshProviders().catch(() => {});
     void initSync();
     // Chats that arrived from another device.
-    const unsubscribeSynced = onSyncedChats(() => void listConversations().then(setConversations).catch(() => {}));
+    const unsubscribeSynced = onSyncedChats(() => void listChats().then(setConversations).catch(() => {}));
     const unsubscribeAccount = subscribeAccount(setAccount);
     // The native engine can stop on its own (out of memory, a crash); the next message restarts it.
     const unsubscribeEngine = nativeBridge()?.engine.onEvent(event => {
@@ -214,7 +215,6 @@ export function App() {
   const panel = useCodePanel();
   const hasProject = Boolean(panel.session);
   const { onFailure } = useFallback({ choice, installed, select });
-  const current = conversations.find(c => c.id === currentId) ?? null;
   const freeCloud = catalog?.models.find(m => m.id === catalog.defaultModel && m.free) ?? null;
 
   const setSidebar = useCallback((value: boolean) => {
@@ -335,12 +335,6 @@ export function App() {
     else setAccountOpen(true);
   }
 
-  const onChange = useCallback((conversation: Conversation, persist: boolean, created?: boolean) => {
-    setConversations(list => [conversation, ...list.filter(c => c.id !== conversation.id)]);
-    if (created) setCurrentId(conversation.id);
-    if (persist) void saveConversation(conversation).catch(() => {});
-  }, []);
-
   function openConversation(id: string) {
     if (id !== currentId) setCurrentId(id);
     if (isNarrow()) setCollapsed(true);
@@ -350,14 +344,14 @@ export function App() {
   function removeConversation(conversation: Conversation, quiet = false) {
     if (conversation.id === currentId) newChat();
     setConversations(list => list.filter(c => c.id !== conversation.id));
-    void deleteConversation(conversation.id).catch(() => {});
+    const deleted = deleteConversation(conversation.id).catch(() => undefined);
     if (quiet) return;
     toast('Chat deleted', {
       action: {
         label: 'Undo',
         run: () => {
           setConversations(list => [conversation, ...list]);
-          void saveConversation(conversation).catch(() => {});
+          void deleted.then(saved => saveConversation(saved ?? conversation)).catch(() => {});
         },
       },
     });

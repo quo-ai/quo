@@ -34,11 +34,14 @@ export function MessageAttachments({ items }: { items: Attachment[] }) {
         )
         : item.kind === 'image' && item.dataUrl
         ? <img key={item.id} className="msg-image" src={item.dataUrl} alt={item.name} width={item.width} height={item.height} />
+        : item.kind === 'image' && item.held
+        // Still on disk while the chat opens (chat/store.ts): its place, at its size.
+        ? <span key={item.id} className="msg-image held" role="img" aria-label={item.name} style={{ aspectRatio: item.width && item.height ? `${item.width} / ${item.height}` : undefined }} />
         : (
           <span key={item.id} className="msg-file">
             <FileText size={16} />
             <span className="attach-name" title={item.name}>{item.name}</span>
-            <small>{Math.max(1, Math.round((item.text?.length ?? 0) / 1000))}K characters</small>
+            <small>{Math.max(1, Math.round((item.text?.length ?? item.held?.chars ?? 0) / 1000))}K characters</small>
           </span>
         ))}
     </div>

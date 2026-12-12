@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
-import { titleFrom } from '../chat/store';
+import { titleFrom, whole } from '../chat/store';
 import { newId, type Attachment, type Conversation, type Message } from '../chat/types';
 import { paced } from '../chat/pace';
 import { AGENT_CONTEXT } from '../agent/local';
@@ -171,6 +171,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
 
   async function run(base: Conversation | null, userText: string, created: boolean, sent: Attachment[] = [], started: CodeSession | null = null, goal?: string) {
     if (!choice) return;
+    // The chat whole, pictures and documents included, for what is sent to the model (chat/store.ts).
+    if (base) base = await whole(base);
     // A folder added just for this message (it is not in this render's state yet), else the chat's own.
     const code = started ?? codeMode.code;
     setFailure(null);
@@ -308,8 +310,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
   }
 
   /** A new chat from this one's messages up to a reply, in the same folder, to try another direction (chat/export.ts). */
-  function branch(messageId: string) {
-    const next = conversation && branchChat(conversation, messageId);
+  async function branch(messageId: string) {
+    const next = conversation && branchChat(await whole(conversation), messageId);
     if (!next) return;
     const project = chatProject(conversation.id);
     if (project) rememberChatProject(next.id, project);
@@ -373,7 +375,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     if (busy || !choice) return;
     // A message of the person's own takes over from a goal check that is still running.
     if (conversation) interruptCheck(conversation.id);
-    let base = conversation;
+    let base = conversation && (await whole(conversation));
     // Nearly full: make room first, as the person chose (it can be turned off in the memory menu).
     const full = usage ? ratio(usage) : null;
     if (base && autoSummarize() && full !== null && full >= SUMMARIZE_AT && modelMessages(base.messages).length >= MIN_MESSAGES) base = (await summarizeConversation(base, true)) ?? base;

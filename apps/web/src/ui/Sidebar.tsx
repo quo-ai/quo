@@ -7,7 +7,7 @@ import { exportChat } from '../chat/export';
 import type { Conversation } from '../chat/types';
 import { useSyncStatus } from '../sync';
 import { QuoMark } from './QuoMark';
-import { ImagesSheet, imagesIn } from './ImagesSheet';
+import { ImagesSheet } from './ImagesSheet';
 import { isRunning, useRuns } from '../chat/runs';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -19,7 +19,7 @@ function imageCount(conversations: Conversation[]): number {
   let total = 0;
   for (const conversation of conversations) {
     let count = imageCounts.get(conversation);
-    if (count === undefined) imageCounts.set(conversation, (count = imagesIn([conversation]).length));
+    if (count === undefined) imageCounts.set(conversation, (count = conversation.messages.reduce((n, message) => n + (message.images ?? []).filter(image => image.status === 'done' && (image.dataUrl || image.held)).length, 0)));
     total += count;
   }
   return total;

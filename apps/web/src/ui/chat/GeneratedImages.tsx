@@ -54,7 +54,10 @@ export function GeneratedImages({ images, actions }: { images: GeneratedImage[];
       {shown?.dataUrl && <ImageViewer src={shown.dataUrl} alt={shown.prompt} caption={shown.prompt} fileName={`quo-image-${(viewing ?? 0) + 1}.${extension(shown.dataUrl)}`} onClose={() => setViewing(null)} />}
       {images.map((image, index) => (
         <figure key={image.id} className={`gen-image ${image.status}`}>
-          {image.status === 'done' && image.dataUrl ? (
+          {image.status === 'done' && image.held ? (
+            // Still on disk while the chat opens (chat/store.ts): its frame, empty.
+            <div className="gen-frame" style={{ aspectRatio: ratio(image.aspect) }} />
+          ) : image.status === 'done' && image.dataUrl ? (
             <button type="button" className="image-open" onClick={() => setViewing(index)} title="See it full size" aria-label={`See full size: ${image.prompt}`}>
               <img src={image.dataUrl} alt={image.prompt} style={{ aspectRatio: ratio(image.aspect) }} />
             </button>

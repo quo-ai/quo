@@ -3,6 +3,7 @@ import { Download, MessageSquare, X } from 'lucide-react';
 import type { Conversation, GeneratedImage } from '../chat/types';
 import { Facts } from './Facts';
 import { ImageViewer } from './ImageViewer';
+import { whole } from '../chat/store';
 
 export interface MadeImage {
   image: GeneratedImage & { dataUrl: string };
@@ -29,7 +30,18 @@ const extension = (dataUrl: string) => /^data:image\/(png|jpeg|webp)/.exec(dataU
  */
 export function ImagesSheet({ conversations, onOpenChat, onClose }: { conversations: Conversation[]; onOpenChat: (id: string) => void; onClose: () => void }) {
   const sheet = useRef<HTMLDivElement>(null);
-  const images = imagesIn(conversations);
+  // The chats whole while the sheet is open: the list keeps them without their pictures (chat/store.ts).
+  // Read again when a chat is saved or added, not while a reply streams.
+  const [chats, setChats] = useState(conversations);
+  const saved = conversations.map(chat => `${chat.id}:${chat.updatedAt}`).join();
+  useEffect(() => {
+    let live = true;
+    void Promise.all(conversations.map(whole)).then(all => live && setChats(all)).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  const images = imagesIn(chats);
   const [viewing, setViewing] = useState<number | null>(null);
   const shown = viewing === null ? null : images[viewing];
 
