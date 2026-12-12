@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { ArrowDown } from 'lucide-react';
 import { titleFrom } from '../chat/store';
 import { newId, type Attachment, type Conversation, type Message } from '../chat/types';
+import { paced } from '../chat/pace';
 import { AGENT_CONTEXT } from '../agent/local';
 import { agentRating } from '../agent/capability';
 import { loopTakesFiles, usesFolderLoop } from '../agent/route';
@@ -187,9 +188,11 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       ? { ...base, updatedAt: now, messages: [...base.messages, user, assistant] }
       : { id: newId(), title: titleFrom(userText || sent[0]?.name || 'New chat'), createdAt: now, updatedAt: now, messages: [user, assistant] };
     // Image lines a model writes are taken out of what is shown, and become images to make (src/images/).
+    // What the reply writes reaches the page at most every STREAM_MS (chat/pace.ts); every change below goes through it.
+    const publish = paced(onChange);
     const update = showingImages((patch: Partial<Message>, persist: boolean) => {
       current = { ...current, messages: current.messages.map(m => (m.id === assistant.id ? { ...m, ...patch } : m)) };
-      onChange(current, persist);
+      publish(current, persist);
     });
     onChange(current, true, created);
     if (code) rememberChatProject(current.id, code.project.id);
@@ -276,7 +279,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       runAgain.current = Boolean(onFailure?.(failed));
       // The reply is over: steps that were going ran no further (stopped by the person, or ended by the failure).
       current = { ...current, messages: current.messages.filter(m => m.id !== assistant.id || m.content || m.steps?.length || m.images?.length).map(m => (m.id === assistant.id ? { ...m, steps: settleSteps(m.steps, controller.signal.aborted ? 'stopped' : 'failed') } : m)) };
-      onChange(current, true);
+      publish(current, true);
     } finally {
       // Stopped before the model wrote anything: the message is taken out of the chat and put back in the box to change,
       // as OpenCode does. A new chat with nothing else in it goes too.
@@ -284,8 +287,9 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
         current = { ...current, messages: current.messages.filter(m => m.id !== user.id && m.id !== assistant.id) };
         const onScreen = shown.current === chatId;
         setFailed(null);
-        if (current.messages.length || !onDiscard) onChange(current, true);
+        if (current.messages.length || !onDiscard) publish(current, true);
         else {
+          publish.cancel();
           forgetChatProject(chatId);
           onDiscard(current);
         }
@@ -295,7 +299,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       // However it ended, the reply is no longer being written.
       if (current.messages.some(m => m.id === assistant.id && m.working)) {
         current = { ...current, messages: current.messages.map(m => (m.id === assistant.id ? { ...m, working: undefined } : m)) };
-        onChange(current, true);
+        publish(current, true);
       }
       endGeneration();
       if (shown.current === chatId) setLive(null);
