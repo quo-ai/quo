@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useMemo, useState, type RefObject, type UIEvent } from 'react';
-import { Check, Copy, CornerUpLeft, GitBranch, Layers, Pencil, RotateCcw, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type UIEvent } from 'react';
+import { Layers } from 'lucide-react';
 import type { CodeSession } from '../../agent/session';
 import { laterMessages } from '../../chat/rewind';
 import type { GeneratedImage, Message } from '../../chat/types';
@@ -7,21 +7,15 @@ import type { ModelChoice } from '../../models';
 import { isClaudeAgent } from '../../providers/claudeAgent';
 import { greeting, pickStarters, type StarterMode } from '../../chat/starters';
 import { STANDALONE } from '../../standalone';
-import { workingLabel } from '../../chat/working';
 import { canSpeak } from '../../voice/readAloud';
-import { AgentSteps } from '../AgentSteps';
-import { EditMessage } from './EditMessage';
-import { MessageAttachments } from '../Attachments';
 import { Markdown } from '../Markdown';
-import { GeneratedImages } from './GeneratedImages';
-import { Sources } from './Sources';
-import { Thinking } from './Thinking';
 import { QuoMark } from '../QuoMark';
 import { toast } from '../Toasts';
 import { FailureCard } from './FailureCard';
 import type { ChatAction, Failure, Undoable } from './types';
 import { useReadAloud } from './useReadAloud';
-import { ModelChange, ReplyWhere, moves, whereOf } from './Where';
+import { moves } from './Where';
+import { AssistantMessage, UserMessage, type RowActions } from './MessageRow';
 
 interface MessageListProps {
   conversationId: string | undefined;
@@ -94,6 +88,29 @@ export function MessageList({ conversationId, messages, busy, choice, code, fail
     }
   }
 
+  // What the rows do, the same object every time (MessageRow.tsx); it calls the newest of these.
+  const latest = useRef({ copy, speech, onEdit, onRetry, onUndo, onGoBack, onBranch, onRemakeImage, onAction });
+  useLayoutEffect(() => {
+    latest.current = { copy, speech, onEdit, onRetry, onUndo, onGoBack, onBranch, onRemakeImage, onAction };
+  });
+  const act = useMemo<RowActions>(() => ({
+    copy: message => void latest.current.copy(message),
+    speak: message => latest.current.speech.toggle(message),
+    startEdit: id => setEditingId(id),
+    cancelEdit: () => setEditingId(null),
+    edit: (id, text) => {
+      setEditingId(null);
+      latest.current.onEdit(id, text);
+    },
+    retry: () => latest.current.onRetry(),
+    undo: () => latest.current.onUndo(),
+    goBack: id => latest.current.onGoBack(id),
+    branch: id => latest.current.onBranch(id),
+    remake: (id, image, want) => latest.current.onRemakeImage?.(id, image, want),
+    action: action => latest.current.onAction(action),
+  }), []);
+  const canSpeakNow = speech.voicesReady && canSpeak();
+
   return (
     <div className={`messages${messages.length === 0 ? ' empty' : ''}`} ref={scroller} onScroll={onScroll}>
       {messages.length === 0 && (
@@ -112,45 +129,11 @@ export function MessageList({ conversationId, messages, busy, choice, code, fail
         </div>
       )}
 
-      {messages.map(message => {
+      {messages.map((message, index) => {
         const isLast = message.id === lastId;
         if (message.role === 'user') {
-          const move = moved.get(message.id);
-          return (
-            <Fragment key={message.id}>
-              {move && <ModelChange move={move} />}
-              <article className="msg user">
-                <MessageAttachments items={message.attachments ?? []} />
-                {editingId === message.id && !busy
-                  ? (
-                    <EditMessage
-                      initial={message.content}
-                      later={laterMessages(messages, messages.indexOf(message))}
-                      onCancel={() => setEditingId(null)}
-                      onSend={text => {
-                        setEditingId(null);
-                        onEdit(message.id, text);
-                      }}
-                    />
-                  )
-                  : (
-                    <>
-                      {message.content && <div className="bubble">{message.content}</div>}
-                      {!busy && message.content && (
-                        <div className="msg-actions">
-                          <button className="icon-btn press" onClick={() => setEditingId(message.id)} aria-label="Edit this message" title="Edit, and go on from here">
-                            <Pencil size={15} />
-                          </button>
-                          <button className="icon-btn press" onClick={() => void copy(message)} aria-label="Copy message" title="Copy">
-                            {copiedId === message.id ? <Check size={16} color="var(--indigo)" /> : <Copy size={15} />}
-                          </button>
-                        </div>
-                      )}
-                    </>
-                  )}
-              </article>
-            </Fragment>
-          );
+          const editing = editingId === message.id;
+          return <UserMessage key={message.id} message={message} move={moved.get(message.id)} editing={editing} later={editing ? laterMessages(messages, index) : 0} busy={busy} copied={copiedId === message.id} act={act} />;
         }
         if (message.summary) {
           return (
@@ -160,50 +143,20 @@ export function MessageList({ conversationId, messages, busy, choice, code, fail
             </details>
           );
         }
-        const streaming = isLast && busy;
         return (
-          <article key={message.id} className={`msg assistant${isLast ? ' last' : ''}${streaming ? ' live' : ''}${streaming && message.content ? ' streaming' : ''}`} data-where={whereOf(message)}>
-            {message.steps?.length ? <AgentSteps steps={message.steps} live={streaming} /> : null}
-            {undo?.messageId === message.id && !busy && (
-              <button type="button" className="chip undo-chip press" onClick={onUndo} title="Put the files back the way they were before this reply">
-                <Undo2 size={14} /> Undo {undo.count === 1 ? 'the change' : `${undo.count} changes`}
-              </button>
-            )}
-            {message.reasoning && <Thinking text={message.reasoning} live={streaming && !message.content} />}
-            {message.content
-              ? <Markdown text={message.content} live={streaming} />
-              : streaming && !message.reasoning && !message.images?.length && !message.steps?.some(step => step.status === 'running') && <div className="typing" role="status" aria-label={workingLabel(message) || 'Working'}><span className="bar" /><span className="block" /><span className="typing-label">{workingLabel(message)}</span></div>}
-            {message.images?.length ? <GeneratedImages images={message.images} actions={onRemakeImage ? { busy, onRemake: (image, want) => onRemakeImage(message.id, image, want), onGetModel: () => onAction('models') } : undefined} /> : null}
-            {!streaming && message.sources?.length ? <Sources sources={message.sources} /> : null}
-            {!streaming && message.content && (
-              <div className="msg-actions">
-                <button className="icon-btn press" onClick={() => void copy(message)} aria-label="Copy reply" title="Copy">
-                  {copiedId === message.id ? <Check size={16} color="var(--indigo)" /> : <Copy size={15} />}
-                </button>
-                {speech.voicesReady && canSpeak() && (
-                  <button className="icon-btn press" onClick={() => speech.toggle(message)} aria-label={speech.speakingId === message.id ? 'Stop reading' : 'Read aloud'} title={speech.speakingId === message.id ? 'Stop reading' : 'Read aloud'}>
-                    {speech.speakingId === message.id ? <VolumeX size={15} color="var(--indigo)" /> : <Volume2 size={15} />}
-                  </button>
-                )}
-                {isLast && (
-                  <button className="icon-btn press" onClick={onRetry} aria-label="Try again" title="Try again">
-                    <RotateCcw size={15} />
-                  </button>
-                )}
-                {!isLast && !busy && (
-                  <button className="icon-btn press" onClick={() => onGoBack(message.id)} aria-label="Go back to this reply" title="Go back to here: the messages after this reply are removed">
-                    <CornerUpLeft size={15} />
-                  </button>
-                )}
-                {!busy && (
-                  <button className="icon-btn press" onClick={() => onBranch(message.id)} aria-label="Branch from this reply" title="Branch: a new chat that starts with the messages up to here">
-                    <GitBranch size={15} />
-                  </button>
-                )}
-                <ReplyWhere message={message} />
-              </div>
-            )}
-          </article>
+          <AssistantMessage
+            key={message.id}
+            message={message}
+            isLast={isLast}
+            streaming={isLast && busy}
+            busy={busy}
+            copied={copiedId === message.id}
+            speaking={speech.speakingId === message.id}
+            canSpeak={canSpeakNow}
+            undoCount={undo?.messageId === message.id ? undo.count : 0}
+            canRemake={Boolean(onRemakeImage)}
+            act={act}
+          />
         );
       })}
 

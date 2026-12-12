@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Boxes, Cloud, Crown, Download, Images, MonitorDown, PanelLeftClose, Plus, Search, Settings, Trash2, UserRound } from 'lucide-react';
 import type { Account } from '../cloud/account';
@@ -12,6 +12,40 @@ import { isRunning, useRuns } from '../chat/runs';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD_KEY = isMac ? '⌘' : 'Ctrl';
+
+/** Images made in each chat, counted once per version of it: a reply being written changes one chat many times a second. */
+const imageCounts = new WeakMap<Conversation, number>();
+function imageCount(conversations: Conversation[]): number {
+  let total = 0;
+  for (const conversation of conversations) {
+    let count = imageCounts.get(conversation);
+    if (count === undefined) imageCounts.set(conversation, (count = imagesIn([conversation]).length));
+    total += count;
+  }
+  return total;
+}
+
+interface RowActions { open(id: string): void; remove(conversation: Conversation): void }
+
+/** A chat in the list, drawn again only when that chat, or whether it is open or answering, changes. */
+const ChatRow = memo(function ChatRow({ conversation, active, running, act }: { conversation: Conversation; active: boolean; running: boolean; act: RowActions }) {
+  return (
+    <div className={`chat-item${active ? ' active' : ''}`}>
+      <button className="chat-open" onClick={() => act.open(conversation.id)} aria-current={active}>
+        <span className="chat-title">{conversation.title}</span>
+        {/* Still answering, in the background or here (chat/runs.ts). */}
+        {running && <><span className="chat-running" aria-hidden="true" /><span className="vh">, answering</span></>}
+        {conversation.messages.some(message => message.cloud || message.own) && <><Cloud size={13} className="chat-cloud" aria-hidden="true" /><span className="vh">, used a cloud model</span></>}
+      </button>
+      <button className="icon-btn" onClick={() => exportChat(conversation)} aria-label={`Save “${conversation.title}” as a file`} title="Save as a file">
+        <Download size={15} />
+      </button>
+      <button className="icon-btn" onClick={() => act.remove(conversation)} aria-label={`Delete “${conversation.title}”`} title="Delete">
+        <Trash2 size={15} />
+      </button>
+    </div>
+  );
+});
 
 interface SidebarProps {
   conversations: Conversation[];
@@ -35,7 +69,13 @@ interface SidebarProps {
 export function Sidebar({ conversations, currentId, installedCount, account, onOpenAccount, onNewChat, onOpen, onDelete, onCollapse, onOpenModels, onOpenSettings, onOpenPro, onGetApp, notice }: SidebarProps) {
   useRuns(); // the answering marks follow replies as they start and end
   const [imagesOpen, setImagesOpen] = useState(false);
-  const imageCount = useMemo(() => imagesIn(conversations).length, [conversations]);
+  const images = useMemo(() => imageCount(conversations), [conversations]);
+  // What the rows do, the same object every time; it calls the newest of these.
+  const latest = useRef({ onOpen, onDelete });
+  useLayoutEffect(() => {
+    latest.current = { onOpen, onDelete };
+  });
+  const act = useMemo<RowActions>(() => ({ open: id => latest.current.onOpen(id), remove: conversation => latest.current.onDelete(conversation) }), []);
   const sync = useSyncStatus();
   const [query, setQuery] = useState('');
   const syncNeedsAttention = sync.phase === 'error' && sync.error?.code !== 'offline';
@@ -68,22 +108,7 @@ export function Sidebar({ conversations, currentId, installedCount, account, onO
           {groups.map(group => (
             <div key={group.label}>
               <div className="chat-group-label">{group.label}</div>
-              {group.items.map(conversation => (
-                <div key={conversation.id} className={`chat-item${conversation.id === currentId ? ' active' : ''}`}>
-                  <button className="chat-open" onClick={() => onOpen(conversation.id)} aria-current={conversation.id === currentId}>
-                    <span className="chat-title">{conversation.title}</span>
-                    {/* Still answering, in the background or here (chat/runs.ts). */}
-                    {isRunning(conversation.id) && <><span className="chat-running" aria-hidden="true" /><span className="vh">, answering</span></>}
-                    {conversation.messages.some(message => message.cloud || message.own) && <><Cloud size={13} className="chat-cloud" aria-hidden="true" /><span className="vh">, used a cloud model</span></>}
-                  </button>
-                  <button className="icon-btn" onClick={() => exportChat(conversation)} aria-label={`Save “${conversation.title}” as a file`} title="Save as a file">
-                    <Download size={15} />
-                  </button>
-                  <button className="icon-btn" onClick={() => onDelete(conversation)} aria-label={`Delete “${conversation.title}”`} title="Delete">
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              ))}
+              {group.items.map(conversation => <ChatRow key={conversation.id} conversation={conversation} active={conversation.id === currentId} running={isRunning(conversation.id)} act={act} />)}
             </div>
           ))}
         </nav>
@@ -97,7 +122,7 @@ export function Sidebar({ conversations, currentId, installedCount, account, onO
           {/* Everything made, across chats (ImagesSheet); with none yet, it says how to make one. */}
           <button className="footer-btn press" onClick={() => setImagesOpen(true)}>
             <Images size={18} /> Images
-            <span className="count">{imageCount ? imageCount : 'None yet'}</span>
+            <span className="count">{images ? images : 'None yet'}</span>
           </button>
           <button className="footer-btn press" onClick={onOpenSettings}>
             <Settings size={18} /> Settings
