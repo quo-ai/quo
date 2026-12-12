@@ -2,6 +2,17 @@
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Desktop 1.9.1] - 2026-12-12
+
+### Changed
+- **GPT-6.3 Astra** — OpenAI's newest model replaces GPT-6.2 Astra in Quo's cloud, at the same price. It's already in every version of Quo.
+- **Three cloud models are paused** — Claude Fable 5.2, Qwen4 Max and MiniMax M4 are no longer offered in Quo's cloud, because no provider serves them without keeping messages, and chats with them were refused. They come back when one does. Claude Fable 5.2 is still there through Claude Agent or your own Anthropic key.
+- **A clearer privacy page** — it now says that with some cloud models, such as OpenAI's and Google's, messages may be kept for a limited time, only to check for abuse. No provider Quo uses trains on them.
+- **Cost estimates** for Grok 4.7 and DeepSeek V4 Pro match today's prices.
+
+### Fixed
+- **Claude Agent's conversation files are deleted as promised** when Quo's folder is reached through a link or a short Windows name. Quo looked for them under the other name and left them in place.
+
 ## [Desktop 1.9.0] - 2026-12-10
 
 ### Added
