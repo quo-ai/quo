@@ -181,7 +181,7 @@ $0 On the web and desktop
 $12 a month, or $99 a year (save 31%)
 
 - 1,000 credits each month
-- Every cloud model, including Claude Opus 5.5 and GPT-6.2 Astra
+- Every cloud model, including Claude Opus 5.5 and GPT-6.3 Astra
 - Quo Sync included: your chats and memories on every device, end-to-end encrypted
 
 About 150 Claude Sonnet 5.5 or 80 Claude Opus 5.5 replies a month.
