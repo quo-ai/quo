@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated 4 December 2026. Applies to the Quo apps (phone, web and desktop) and this website.
+Last updated 12 December 2026. Applies to the Quo apps (phone, web and desktop) and this website.
 
 **In short:** Quo runs its AI on your device. Your conversations, files, photos, voice and memories are processed and stored only on your device and are never sent to us or anyone else, unless you choose the optional cloud model in Quo Web or the desktop app; those messages, and any files or photos you attach to them, are sent to the model’s provider to answer, and nobody keeps them. If you choose to turn on Quo Sync (optional, and it needs a Quo account), your chats and memories are uploaded only after being encrypted on your device with a key we never receive, so we still can’t read them. To fix crashes and improve the app, Quo collects limited usage and crash data that never includes your content: in the EU and EEA only if you allow it, and anywhere you can turn it off at any time in Settings.
 
@@ -93,7 +93,7 @@ Files you attach (PDFs, text files and photos) are read on your computer. With a
 
 ### Optional cloud model
 
-Quo Web and the desktop app also offer a free cloud model, clearly marked and used only when you pick it. When you do, the messages in that chat are sent through our server to OpenRouter, which passes them to the model’s provider (for example OpenAI) to write the reply. We only use providers that don’t keep or train on your messages, and our server doesn’t store them either.
+Quo Web and the desktop app also offer a free cloud model, clearly marked and used only when you pick it. When you do, the messages in that chat are sent through our server to OpenRouter, which passes them to the model’s provider (for example OpenAI) to write the reply. We only use providers that don’t train on your messages, and our server doesn’t store them. Most of these providers keep nothing; with some models, such as OpenAI’s and Google’s, your messages may be kept for a limited time, only to check for abuse.
 
 In **Code mode** (desktop app, only when you turn it on and choose a project folder) with an offline model, nothing leaves your computer. With a paid cloud model, the files Quo reads from that folder, and the output of commands you approve, are sent to the model’s provider as part of the conversation, in the same way. Quo never reads secrets files (such as .env files and keys), changes a file or runs a command only after you confirm it in a window the page can’t click (apart from a few read-only checks, such as `git status`, that run on their own and can’t change anything), and has no internet access other than downloading public GitHub repositories you or the model ask to look at, web search when it is on, and pushing your project to its own remote (such as your GitHub repository) when you ask and approve that push.
 
@@ -107,7 +107,7 @@ With Quo’s cloud models, when the model decides to search, the words it search
 
 ### Making images
 
-When you ask for an image, the model you are chatting with writes a description of it (a prompt). That prompt, and the image you ask to change if you ask for a change, goes through our server to OpenRouter and on to an image model’s provider, which makes the image. Only providers that don’t keep or train on what they receive are used, and our server doesn’t store the prompt or the image. With an offline model, the prompt is written on your device, and Quo asks before it sends the prompt (only the prompt) to make the picture in the cloud, unless you told it not to ask. In the desktop app, if you download an image model (Models & storage), offline chats make their images **on your computer** instead: nothing about them, not the prompt and not the image, leaves it. A change to a picture is made on your computer too: by a model that changes pictures, or made again from the changed prompt. Images you make are kept on your device and are not synced. A few images a day are free (a change to an image counts as two).
+When you ask for an image, the model you are chatting with writes a description of it (a prompt). That prompt, and the image you ask to change if you ask for a change, goes through our server to OpenRouter and on to an image model’s provider, which makes the image. Only providers that don’t train on what they receive are used. They may keep it for a limited time under their own policies, for example to check for abuse; our server doesn’t store the prompt or the image. With an offline model, the prompt is written on your device, and Quo asks before it sends the prompt (only the prompt) to make the picture in the cloud, unless you told it not to ask. In the desktop app, if you download an image model (Models & storage), offline chats make their images **on your computer** instead: nothing about them, not the prompt and not the image, leaves it. A change to a picture is made on your computer too: by a model that changes pictures, or made again from the changed prompt. Images you make are kept on your device and are not synced. A few images a day are free (a change to an image counts as two).
 
 ### Your own API keys
 
@@ -140,7 +140,7 @@ This website, Quo Web and our server run on our own server in the UK. Google (Fi
 - **Crash reports** are kept by Google for about 90 days.
 - **Emails** are kept only as long as needed to help you.
 - **Server logs** (IP address, the page or request, the page you came from, browser type, the country Cloudflare reports, and when) are kept on our server for 14 days, and by Cloudflare and Vercel under their retention policies. We count totals from them, such as visitors a day, popular pages, the sites that link to us and countries; nothing is kept about you as a person.
-- **Cloud messages** aren’t stored by us; OpenRouter and the providers we use don’t retain them.
+- **Cloud messages** aren’t stored by us, and the providers we use don’t train on them. Most providers keep nothing; with some models, such as OpenAI’s and Google’s, messages may be kept for a limited time, only to check for abuse. Image prompts and images may be kept by the image model’s provider for a limited time, under its own policy.
 - **Free cloud message counts** are deleted after two days.
 - **Your account** (email address, plan and credit records) is kept until you delete it. A sign-in code stops working after 10 minutes. The hash that stops a second free trial is kept for a year after the trial, also after you delete your account.
 - **Quo Sync data** is kept until you delete it or your account. If your plan ends, it stays for 180 days (you can still download it to your devices), we email you once 30 days before it is deleted, and then it is deleted for good. Records that tell your other devices a chat was deleted are removed after 90 days.
