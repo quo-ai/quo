@@ -49,7 +49,7 @@ describe('the cloud model catalog', () => {
 
   it('shows what a typical message costs, with the most capable models costing the most', () => {
     const cost = (id: string) => publicCatalog(null).models.find(model => model.id === id)!.creditsPerMessage;
-    expect(cost('anthropic/claude-fable-5.2')).toBeGreaterThan(cost('anthropic/claude-sonnet-5.5'));
+    expect(cost('anthropic/claude-opus-5.5')).toBeGreaterThan(cost('anthropic/claude-sonnet-5.5'));
     expect(cost('anthropic/claude-sonnet-5.5')).toBeGreaterThan(cost('anthropic/claude-haiku-5.5'));
   });
 });
