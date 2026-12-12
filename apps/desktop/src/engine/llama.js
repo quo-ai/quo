@@ -33,6 +33,7 @@ function binaryIn(directory, platform = process.platform) {
 
 const { hasMtp } = require('./gguf');
 const { IdleWatch } = require('./idle');
+const { lowerPriority } = require('./priority');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -238,6 +239,7 @@ class LlamaEngine extends EventEmitter {
       };
 
       const child = spawn(this.binary, args, { cwd: this.directory, env: engineEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      lowerPriority(child.pid); // the window and other programs first (priority.js)
       this.child = child;
       let exited = null;
       const pipe = stream => {

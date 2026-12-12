@@ -11,6 +11,7 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { lowerPriority } = require('../engine/priority');
 
 /** The files an image model is made of, as ModelStore keeps them in its folder. */
 const IMAGE_FILES = { diffusion: 'diffusion.gguf', text: 'text.gguf', vae: 'vae.safetensors' };
@@ -124,6 +125,7 @@ class ImageEngine {
     const output = path.join(this.tmpdir, `quo-image-${crypto.randomUUID()}.png`);
     const args = [...this.command.args, ...imageArgs({ dir, files, prompt, shape, steps, cfg, seed, output, quick, small, reference })];
     const child = spawn(this.command.file, args, { cwd: this.directory ?? this.tmpdir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    lowerPriority(child.pid); // the window and other programs first (engine/priority.js)
     this.child = child;
     let tail = '';
     const read = chunk => {
