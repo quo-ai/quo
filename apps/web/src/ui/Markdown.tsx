@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { codePanel, useFileExists } from '../agent/codePanel';
 import { fileRefFromHref, parseFileRef, type FileRef } from '../agent/fileRefs';
 import { CodeText } from '../code/CodeText';
+import { useNear } from '../code/near';
 import { languageOf } from '../code/languages';
 import { hasMath, normalizeMath } from '../math/normalize';
 import type { MathPlugins } from '../math/load';
@@ -44,6 +45,9 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const [failed, setFailed] = useState(false);
   const onFail = useCallback(() => setFailed(true), []);
   const drawable = language === 'mermaid' && !writing && text.trim().length > 0 && text.length <= MAX_DIAGRAM_CHARS && !failed;
+  // Coloured once it comes near the screen (code/near.ts): a long chat doesn't colour all its code to open.
+  const box = useRef<HTMLDivElement>(null);
+  const near = useNear(box);
 
   async function copy() {
     try {
@@ -55,9 +59,9 @@ function CodeBlock({ children }: { children?: ReactNode }) {
     }
   }
 
-  const source = <pre><code className={code?.props.className}><CodeText code={text.replace(/\n$/, '')} language={languageOf(language)} /></code></pre>;
+  const source = <pre><code className={code?.props.className}><CodeText code={text.replace(/\n$/, '')} language={near ? languageOf(language) : null} /></code></pre>;
   return (
-    <div className="code">
+    <div className="code" ref={box}>
       <div className="code-head">
         <span>{drawable ? 'diagram' : failed ? 'mermaid (couldn’t be drawn)' : language ?? 'code'}</span>
         {drawable && <button type="button" className="code-copy" onClick={() => setAsCode(shown => !shown)} aria-pressed={asCode}>{asCode ? 'Show diagram' : 'Show code'}</button>}

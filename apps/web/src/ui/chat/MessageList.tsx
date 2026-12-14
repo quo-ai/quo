@@ -16,6 +16,7 @@ import type { ChatAction, Failure, Undoable } from './types';
 import { useReadAloud } from './useReadAloud';
 import { moves } from './Where';
 import { AssistantMessage, UserMessage, type RowActions } from './MessageRow';
+import { useEarlier } from './useEarlier';
 
 interface MessageListProps {
   conversationId: string | undefined;
@@ -70,6 +71,8 @@ export function MessageList({ conversationId, messages, busy, choice, code, fail
   const speech = useReadAloud(conversationId);
   const lastId = messages[messages.length - 1]?.id;
   const moved = useMemo(() => moves(messages), [messages]);
+  // A long chat opens with its newest messages; earlier ones are drawn as the person scrolls up (useEarlier.ts).
+  const earlier = useEarlier(conversationId, messages.length, scroller);
   // A new set of starters for each empty chat, steady while it is on screen (the memo only changes with the chat or where it is).
   const empty = messages.length === 0;
   const mode: StarterMode = code ? 'project' : canBuild ? 'mixed' : 'chat';
@@ -112,7 +115,7 @@ export function MessageList({ conversationId, messages, busy, choice, code, fail
   const canSpeakNow = speech.voicesReady && canSpeak();
 
   return (
-    <div className={`messages${messages.length === 0 ? ' empty' : ''}`} ref={scroller} onScroll={onScroll}>
+    <div className={`messages${messages.length === 0 ? ' empty' : ''}`} ref={scroller} onScroll={event => { onScroll(event); earlier.onScroll(event.currentTarget); }}>
       {messages.length === 0 && (
         <div className="hello">
           <QuoMark />
@@ -129,7 +132,9 @@ export function MessageList({ conversationId, messages, busy, choice, code, fail
         </div>
       )}
 
-      {messages.map((message, index) => {
+      {earlier.from > 0 && <button type="button" className="earlier btn btn-glass press" onClick={earlier.more}>Show earlier messages</button>}
+      {messages.slice(earlier.from).map((message, shownIndex) => {
+        const index = earlier.from + shownIndex;
         const isLast = message.id === lastId;
         if (message.role === 'user') {
           const editing = editingId === message.id;

@@ -1,4 +1,5 @@
 import { AlertCircle, Ban, Brain, ChevronRight, FilePlus, FileText, Folder, Globe, Link2, Pencil, Search, Square, Terminal, Download, Check, Circle } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { planFromText } from '../agent/plan';
 import type { AgentStep } from '../agent/types';
 import { formatElapsed, useElapsed } from './elapsed';
@@ -28,6 +29,21 @@ function StepIcon({ step }: { step: AgentStep }) {
   if (step.status === 'stopped') return <Square size={12} />;
   const Icon = ICONS[step.tool] ?? Check;
   return <Icon size={14} />;
+}
+
+/**
+ * A step's fold: what is inside is built only once it is opened. Closed steps used to build every line of their diffs and
+ * outputs, so opening a long Code mode chat built hundreds of thousands of elements nobody looked at (measured: an
+ * 11 MB chat, 347,000 elements and 7 seconds).
+ */
+function Fold({ className, initiallyOpen = false, summary, children }: { className?: string; initiallyOpen?: boolean; summary: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return (
+    <details className={className} open={initiallyOpen || undefined} onToggle={event => setOpen(event.currentTarget.open)}>
+      {summary}
+      {open && children}
+    </details>
+  );
 }
 
 /** A diff with the added and removed lines coloured, command output as terminal text; anything else is plain. */
@@ -85,10 +101,9 @@ function Thought({ text }: { text: string }) {
   const { title, body } = thoughtTitle(text);
   return (
     <li className="step thought">
-      <details>
-        <summary aria-label={title ? `Thought process: ${title}` : 'Thought process'}><Brain size={14} /> <span className="step-title">{title || 'Thought process'}</span> <ChevronRight size={13} className="step-chev" /></summary>
+      <Fold summary={<summary aria-label={title ? `Thought process: ${title}` : 'Thought process'}><Brain size={14} /> <span className="step-title">{title || 'Thought process'}</span> <ChevronRight size={13} className="step-chev" /></summary>}>
         <div className="step-note"><Markdown text={body || title} muted /></div>
-      </details>
+      </Fold>
     </li>
   );
 }
@@ -101,10 +116,9 @@ function Row({ step: given, live, openByDefault = false }: { step: AgentStep; li
   return (
     <li className={`step ${step.status}`}>
       {step.detail ? (
-        <details open={openByDefault || undefined}>
-          <summary><StepIcon step={step} /> <Title title={step.title} />{clock} <ChevronRight size={13} className="step-chev" /></summary>
+        <Fold initiallyOpen={openByDefault} summary={<summary><StepIcon step={step} /> <Title title={step.title} />{clock} <ChevronRight size={13} className="step-chev" /></summary>}>
           <Detail detail={step.detail} />
-        </details>
+        </Fold>
       ) : (
         <div className="step-row"><StepIcon step={step} /> <Title title={step.title} />{clock}</div>
       )}
@@ -181,10 +195,9 @@ export function AgentSteps({ steps, live = false }: { steps: AgentStep[]; live?:
           ...(folded.length
             ? [
                 <li key={`${folded[0].id}-fold`} className="step-fold">
-                  <details>
-                    <summary><ChevronRight size={13} className="step-chev-start" /> {foldSummary(folded)}</summary>
+                  <Fold summary={<summary><ChevronRight size={13} className="step-chev-start" /> {foldSummary(folded)}</summary>}>
                     <ul className="steps">{rowsOf(folded, said, latestPlan, live)}</ul>
-                  </details>
+                  </Fold>
                 </li>,
               ]
             : []),

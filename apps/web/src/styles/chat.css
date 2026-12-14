@@ -5,6 +5,8 @@
 /* An empty chat: the greeting sits in the middle of the space above the message box, a little above centre. */
 .messages.empty { display: flex; flex-direction: column; padding-top: 84px; /* below the toolbar's buttons, where a conversation starts too */ padding-bottom: calc(var(--composer-h, 164px) + 36px); }
 .msg { margin: 0 0 26px; animation: rise var(--d-medium) var(--e-out) both; }
+/* A long chat opens with its newest messages; this draws the ones before (ui/chat/useEarlier.ts). */
+.earlier { display: block; margin: 0 auto 26px; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
 .msg.user { display: flex; flex-direction: column; align-items: flex-end; }
 .bubble { max-width: 82%; padding: 10px 16px; border-radius: 20px 20px 6px 20px; color: var(--you-ink); background: var(--you-bg); border: var(--bw) solid var(--you-edge); white-space: pre-wrap; overflow-wrap: anywhere; }
