@@ -2,6 +2,16 @@
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Desktop 1.9.3] - 2026-12-14
+
+### Added
+- **/review** — in Code mode, Quo reviews the changes you haven't committed yet: bugs, security risks and anything unclear, most important first, with the file and line. It changes nothing, and follows the project's REVIEW.md if it has one.
+- **/init** — in Code mode, Quo writes the project's AGENTS.md, the notes coding agents read about how to build, test and find their way around it, or makes the one there better. Every change still asks you first.
+- **Search the model menu** — once the menu is long, it opens with a search box: type a few letters of a model or its maker.
+
+### Fixed
+- **Long chats open at once** — a chat with a long history could take up to a minute to open. It now shows its newest messages straight away and draws earlier ones as you scroll up to them; closed Code mode steps build their diffs and output only when you open them, and code is coloured as it comes into view. A 600-message Code mode chat opens in under half a second instead of seven.
+
 ## [Desktop 1.9.2] - 2026-12-12
 
 ### Changed

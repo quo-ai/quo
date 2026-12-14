@@ -43,6 +43,18 @@
 <h1>What’s new in Quo</h1>
 <p class="meta">Last updated 7 December 2026. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>
 <p>Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (<code>desktop-v*</code> tags); the phone app has its own numbers. The format follows <a href="https://keepachangelog.com/en/1.0.0/">Keep a Changelog</a>.</p>
+<h2 id="desktop-1-9-3">Quo Desktop 1.9.3</h2>
+<p class="meta">2026-12-14</p>
+<h3>Added</h3>
+<ul>
+<li><strong>/review</strong> — in Code mode, Quo reviews the changes you haven't committed yet: bugs, security risks and anything unclear, most important first, with the file and line. It changes nothing, and follows the project's REVIEW.md if it has one.</li>
+<li><strong>/init</strong> — in Code mode, Quo writes the project's AGENTS.md, the notes coding agents read about how to build, test and find their way around it, or makes the one there better. Every change still asks you first.</li>
+<li><strong>Search the model menu</strong> — once the menu is long, it opens with a search box: type a few letters of a model or its maker.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li><strong>Long chats open at once</strong> — a chat with a long history could take up to a minute to open. It now shows its newest messages straight away and draws earlier ones as you scroll up to them; closed Code mode steps build their diffs and output only when you open them, and code is coloured as it comes into view. A 600-message Code mode chat opens in under half a second instead of seven.</li>
+</ul>
 <h2 id="desktop-1-9-2">Quo Desktop 1.9.2</h2>
 <p class="meta">2026-12-12</p>
 <h3>Changed</h3>
