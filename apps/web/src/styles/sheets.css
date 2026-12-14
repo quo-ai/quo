@@ -78,3 +78,6 @@ kbd { min-width: 24px; padding: 3px 7px; border-radius: var(--r-inner); backgrou
 /* A switch another one overrides (E-ink over High contrast over Black): still there to change, quieter, with the reason. */
 .appearance-switch.idle .toggle-row .title { color: var(--ink-2); }
 .appearance-switch.idle .switch { opacity: 0.55; }
+/* The model menu's search box, and what it says when nothing matches (ui/ModelPicker.tsx). */
+.picker-search { margin: 4px 4px 8px; }
+.menu-empty { margin: 8px 12px; color: var(--ink-3); font-size: var(--t-small); }

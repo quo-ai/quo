@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Cloud, CreditCard, Crown, Download, HardDrive, KeyRound, Settings2, Zap } from 'lucide-react';
+import { Check, ChevronDown, Cloud, CreditCard, Crown, Download, HardDrive, KeyRound, Search, Settings2, Zap } from 'lucide-react';
 import { allLocalModels, modelSizeBytes } from '../catalog';
 import { useCustomModels } from '../customModels';
 import type { Account } from '../cloud/account';
@@ -44,7 +44,9 @@ export function ModelPicker({ choice, catalog, account, downloads, onChoose, onM
   const [open, setOpen] = useState(false);
   // Sections opened with "Show more"; the menu opens short again next time.
   const [more, setMore] = useState<Set<string>>(new Set());
-  useEffect(() => { if (!open) setMore(new Set()); }, [open]);
+  // Words typed in the menu's search box: every section shows what matches, in full.
+  const [query, setQuery] = useState('');
+  useEffect(() => { if (!open) { setMore(new Set()); setQuery(''); } }, [open]);
   const claudeOffered = useClaudeModels();
   const anchor = useRef<HTMLDivElement>(null);
 
@@ -74,24 +76,32 @@ export function ModelPicker({ choice, catalog, account, downloads, onChoose, onM
   // Shown once: the exact model as a name ("Claude Sonnet 5.5"), or the name chosen; the id is in the tooltip.
   const shown = choice ? readableModel(exact) ?? choice.model.name : 'Choose a model';
   useCustomModels();
-  const models = allLocalModels();
+  const q = query.trim().toLowerCase();
+  const fits = (...names: (string | undefined)[]) => !q || names.some(name => name?.toLowerCase().includes(q));
+  const models = allLocalModels().filter(m => fits(m.name));
   const installed = models.filter(m => downloads[m.id]?.status === 'installed');
   const busyDownload = (id: string) => ['downloading', 'waiting', 'verifying', 'moving'].includes(downloads[id]?.status ?? '');
   // Downloads under way come before the models not started.
   const notInstalled = models.filter(m => downloads[m.id]?.status !== 'installed' && !m.custom).sort((a, b) => Number(busyDownload(b.id)) - Number(busyDownload(a.id)));
-  const { free, frontier, everyday } = groupModels(catalog);
+  const groups = groupModels(catalog);
+  const cloudFits = (list: CloudModel[]) => list.filter(m => fits(m.name, m.provider));
+  const [free, frontier, everyday] = [cloudFits(groups.free), cloudFits(groups.frontier), cloudFits(groups.everyday)];
   const credits = account?.user ? Math.floor(account.credits ?? 0) : 0;
   // A provider's models are listed while its key is saved (a server of the user's own may not need one).
   const ownGroups = providers
     .filter(p => (p.configured || p.info.custom) && p.info.id !== CLAUDE_AGENT.id)
-    .map(p => ({ provider: p.info, models: own.filter(m => m.provider === p.info.id) }))
+    .map(p => ({ provider: p.info, models: own.filter(m => m.provider === p.info.id && fits(m.name, m.apiModel, p.info.name)) }))
     .filter(group => group.models.length > 0);
   // Claude Agent lists everything Claude Code offers once it is known (ClaudeAgentModels), not only what was added.
   const claudeOwn = own.filter(m => m.provider === CLAUDE_AGENT.id);
-  const showClaude = providers.some(p => p.info.id === CLAUDE_AGENT.id && p.configured) && (claudeOwn.length > 0 || claudeOffered.length > 0);
+  const showClaude = providers.some(p => p.info.id === CLAUDE_AGENT.id && p.configured) && (claudeOwn.length > 0 || claudeOffered.length > 0)
+    && (!q || [...claudeOwn, ...claudeOffered].some(m => fits(m.name, CLAUDE_AGENT.name)));
+  // The search box, once the menu is long enough to need one (Claude Code added one at 25 models).
+  const searchable = allLocalModels().length + (catalog?.models.length ?? 0) + own.length + claudeOffered.length > 12;
+  const nothing = Boolean(q) && !models.length && !free.length && !frontier.length && !everyday.length && !ownGroups.length && !showClaude;
   const connected = providers.filter(p => p.configured).length;
   // Each section shows a few models (the one in use always among them) and a row that shows the rest.
-  const section = <T,>(name: string, items: T[], isSelected: (item: T) => boolean) => visibleRows(items, isSelected, more.has(name));
+  const section = <T,>(name: string, items: T[], isSelected: (item: T) => boolean) => visibleRows(items, isSelected, more.has(name) || Boolean(q));
   const moreRow = (name: string, hidden: number, what: string) => (hidden > 0 || more.has(name)) && (
     <button key={`more-${name}`} type="button" role="menuitem" className="menu-item more-row press" aria-expanded={more.has(name)} onClick={() => setMore(now => { const next = new Set(now); if (next.has(name)) next.delete(name); else next.add(name); return next; })}>
       <span className="grow"><span className="title">{more.has(name) ? 'Show fewer' : `Show ${hidden} more ${what}${hidden === 1 ? '' : 's'}`}</span></span>
@@ -118,8 +128,15 @@ export function ModelPicker({ choice, catalog, account, downloads, onChoose, onM
 
       {open && (
         <div className="popover glass thick wide" role="menu">
+          {searchable && (
+            <label className="search picker-search">
+              <Search size={16} />
+              <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search models" aria-label="Search models" autoFocus />
+            </label>
+          )}
           <div className="popover-scroll">
-            <div className="popover-section"><HardDrive size={13} /> On this device <span className="section-note">Private, works offline</span></div>
+            {nothing && <p className="menu-empty">No models match “{query.trim()}”.</p>}
+            {(!q || models.length > 0) && <div className="popover-section"><HardDrive size={13} /> On this device <span className="section-note">Private, works offline</span></div>}
             {installed.filter(model => deviceShown.has(model.id)).map(model => {
               const key = `local:${model.id}`;
               return (
@@ -146,7 +163,7 @@ export function ModelPicker({ choice, catalog, account, downloads, onChoose, onM
               );
             })}
             {moreRow('device', device.hidden, 'offline model')}
-            {showClaude && <ClaudeAgentModels own={claudeOwn} selected={selected} onPick={pick} />}
+            {showClaude && <ClaudeAgentModels own={claudeOwn} selected={selected} onPick={pick} query={q} />}
             {ownGroups.map(({ provider, models }) => {
               const rows = section(`own:${provider.id}`, models, m => selected === `own:${m.id}`);
               return (

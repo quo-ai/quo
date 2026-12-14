@@ -11,6 +11,8 @@ interface ClaudeAgentModelsProps {
   own: OwnModel[];
   selected: string | null;
   onPick: (key: string) => void;
+  /** Words typed in the model menu's search box, in lower case: only the models that match, the specific versions too. */
+  query?: string;
 }
 
 const contextOf = (tokens?: number) => (!tokens ? '' : tokens >= 1_000_000 ? `${tokens / 1_000_000}M context` : `${Math.round(tokens / 1000)}k context`);
@@ -19,8 +21,10 @@ const contextOf = (tokens?: number) => (!tokens ? '' : tokens >= 1_000_000 ? `${
  * Claude Agent in the model menu: every model Claude Code offers this person, not only the ones added. Its short names
  * (always the newest) are listed; the specific versions open under one row. Choosing one adds it and switches to it.
  */
-export function ClaudeAgentModels({ own, selected, onPick }: ClaudeAgentModelsProps) {
-  const offered = useClaudeModels();
+export function ClaudeAgentModels({ own: added, selected, onPick, query = '' }: ClaudeAgentModelsProps) {
+  const fits = (name: string) => !query || name.toLowerCase().includes(query) || CLAUDE_AGENT.name.toLowerCase().includes(query);
+  const offered = useClaudeModels().filter(model => fits(model.name));
+  const own = added.filter(model => fits(model.name));
   const keyOf = (id: string) => `own:${ownModelId(CLAUDE_AGENT.id, id)}`;
   const pinned = offered.filter(model => model.pinned);
   const [showPinned, setShowPinned] = useState(() => pinned.some(model => keyOf(model.id) === selected));
@@ -58,7 +62,7 @@ export function ClaudeAgentModels({ own, selected, onPick }: ClaudeAgentModelsPr
           {showPinned ? <ChevronDown size={17} color="var(--ink-3)" /> : <ChevronRight size={17} color="var(--ink-3)" />}
         </button>
       )}
-      {showPinned && pinned.map(model => row(keyOf(model.id), model.name, [contextOf(model.contextTokens), model.description], () => choose(model), model.id))}
+      {(showPinned || Boolean(query)) && pinned.map(model => row(keyOf(model.id), model.name, [contextOf(model.contextTokens), model.description], () => choose(model), model.id))}
     </>
   );
 }
