@@ -48,7 +48,9 @@ describe('which commands apply', () => {
     expect(names({ hasUserMessage: true, hasReply: true })).toEqual(['new', 'retry', 'copy', 'export', 'image', 'model', 'keys']);
     expect(names({ canSummarize: true })).toContain('summarise');
     expect(names({ codeAvailable: true })).toContain('code');
-    expect(names({ codeAvailable: true, codeOn: true })).toEqual(['new', 'code', 'plan', 'folder', 'image', 'model', 'keys']);
+    expect(names({ codeAvailable: true, codeOn: true })).toEqual(['new', 'code', 'plan', 'folder', 'review', 'init', 'image', 'model', 'keys']);
+    // Plan mode changes nothing: a review still makes sense there, writing the notes file doesn't.
+    expect(names({ codeAvailable: true, codeOn: true, plan: true })).toEqual(['new', 'code', 'plan', 'folder', 'review', 'image', 'model', 'keys']);
     expect(names({ canUndo: true })).toContain('undo');
     expect(names({ canThink: true })).toContain('think');
   });
@@ -60,7 +62,7 @@ describe('which commands apply', () => {
   it('while a reply is being written, offers to stop it, and nothing that would start something', () => {
     const busy = names({ busy: true, hasUserMessage: true, canSummarize: true, codeAvailable: true, codeOn: true });
     expect(busy).toContain('stop');
-    for (const name of ['retry', 'summarise', 'code', 'folder']) expect(busy).not.toContain(name);
+    for (const name of ['retry', 'summarise', 'code', 'folder', 'review', 'init']) expect(busy).not.toContain(name);
   });
 
   it('says what a toggle is now', () => {

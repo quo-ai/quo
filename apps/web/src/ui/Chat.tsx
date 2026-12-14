@@ -3,6 +3,7 @@ import { ArrowDown } from 'lucide-react';
 import { titleFrom, whole } from '../chat/store';
 import { newId, type Attachment, type Conversation, type Message } from '../chat/types';
 import { paced } from '../chat/pace';
+import { NOTES_REQUEST, REVIEW_REQUEST } from '../../shared/prompts';
 import { AGENT_CONTEXT } from '../agent/local';
 import { agentRating } from '../agent/capability';
 import { loopTakesFiles, usesFolderLoop } from '../agent/route';
@@ -356,6 +357,8 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       toggleThinking: () => chooseThinking(nextLevel(levels, thinking)),
       undo: () => void takeBack(),
       chooseFolder: () => void codeMode.changeFolder(),
+      review: () => void send(REVIEW_REQUEST),
+      init: () => void send(NOTES_REQUEST),
       models: () => onAction('models'),
       keys: () => onAction('keys'),
     },

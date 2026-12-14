@@ -31,6 +31,9 @@ export interface CommandActions {
   toggleThinking: () => void;
   undo: () => void;
   chooseFolder: () => void;
+  /** Code mode: a review of the changes not committed yet (REVIEW_REQUEST), and the project's notes (NOTES_REQUEST). */
+  review: () => void;
+  init: () => void;
   models: () => void;
   keys: () => void;
 }
@@ -49,6 +52,8 @@ export function buildCommands(state: CommandState, actions: CommandActions): Com
     state.codeAvailable && !state.busy && { name: 'code', hint: `Code mode on or off (now ${on(state.codeOn)})`, run: actions.toggleCode },
     state.codeOn && { name: 'plan', hint: `Plan mode: Quo only reads (now ${on(state.plan)})`, run: actions.togglePlan },
     state.codeOn && !state.busy && { name: 'folder', hint: 'Choose another project folder', run: actions.chooseFolder },
+    state.codeOn && !state.busy && { name: 'review', hint: 'Review the changes not committed yet, changing nothing', run: actions.review },
+    state.codeOn && !state.busy && !state.plan && { name: 'init', aliases: ['notes'], hint: 'Write the project’s notes for coding agents (AGENTS.md)', run: actions.init },
     state.canUndo && { name: 'undo', hint: 'Put back the files the last reply changed', run: actions.undo },
     Boolean(state.canGoal) && { name: 'goal', hint: state.hasGoal ? 'Change the goal, or clear it with /goal off' : 'Keep working until a goal is met: /goal the tests pass', fills: '/goal ', run: () => {} },
     state.canThink && { name: 'think', hint: `Change how much it thinks (now ${state.thinking})`, run: actions.toggleThinking },

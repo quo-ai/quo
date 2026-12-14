@@ -83,6 +83,27 @@ export const GOAL_CHECK_PROMPT = [
   '- For NOT MET, write on the next line what is still missing, in one or two short sentences. Write nothing else.',
 ].join('\n');
 
+/**
+ * What /review sends in Code mode, as the person's own message (src/ui/chat/useCommands.ts): a review of the changes
+ * not committed yet, that changes nothing. A REVIEW.md in the project says what to look for, as Claude Code's does.
+ */
+export const REVIEW_REQUEST = [
+  'Review the changes in this project that are not committed yet.',
+  '- Look at them with git status and git diff.',
+  '- If the project has a REVIEW.md, follow it.',
+  '- Tell me about bugs, security risks and anything unclear, the most important first, with the file and line.',
+  '- Do not change any file.',
+].join('\n');
+
+/** What /init sends: the project's notes for coding agents, in AGENTS.md, which Quo reads (desktop agent/instructions.js). */
+export const NOTES_REQUEST = [
+  'Write the AGENTS.md file at the top of this project: notes for coding agents.',
+  '- First look at the project: its folders, and the files that say how it is built, tested and run.',
+  '- Write what the project is, how to build, test and run it, how the code is laid out, and the rules the code follows.',
+  '- Keep it short. Write only what an agent cannot quickly find out by itself.',
+  '- If AGENTS.md or CLAUDE.md is already there, make it better instead of starting again.',
+].join('\n');
+
 const writing = (where: 'cloud' | 'local', extra: string[] = []) => (where === 'local' ? [WRITING_SHORT] : [...WRITING, ...extra]);
 const withNote = (lines: string[], env: Environment | null | undefined) => lines.join('\n') + (env ? `\n${environmentNote(env)}` : '');
 const secrets = (where: 'cloud' | 'local', verb = 'read, print, copy or send') =>
