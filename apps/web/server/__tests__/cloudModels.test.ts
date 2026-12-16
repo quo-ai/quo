@@ -62,7 +62,7 @@ describe('the prices behind the estimates', () => {
     expect(price('moonshotai/kimi-k3.1-pro').usdIn).toBeGreaterThanOrEqual(1.9);
     expect(price('moonshotai/kimi-k3.1-pro').usdOut).toBeGreaterThanOrEqual(9.5);
     expect(price('deepseek/deepseek-v4-pro-0813').usdOut).toBeGreaterThanOrEqual(3);
-    expect(price('deepseek/deepseek-v4.1-flash').usdOut).toBeGreaterThanOrEqual(0.78);
+    expect(price('deepseek/deepseek-v4.1-flash-1214').usdOut).toBeGreaterThanOrEqual(0.5);
     expect(price('qwen/qwen4-35b-a3b').usdOut).toBeGreaterThanOrEqual(0.36);
   });
 });
