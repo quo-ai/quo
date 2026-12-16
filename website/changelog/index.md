@@ -4,6 +4,25 @@ Last updated 7 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blo
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Quo Desktop 1.9.4
+
+2026-12-16
+
+### Added
+
+- **Agents can look through your earlier chats** — in Code mode, and in desktop chats that use tools, a model can search your saved chats by words and dates and read one a part at a time when it needs something from them, including earlier parts of the chat you're in that were summarised. Nothing is added to what it reads unless it asks, and each search and read shows in the chat. With a cloud model, your own key or Claude Agent, what it reads goes to that model's provider, as the privacy page says.
+
+### Changed
+
+- **A newer engine for offline models** — llama.cpp b13171 in the desktop app: Vulkan fixes and speed-ups for AMD and Intel graphics, and faster mixture-of-experts models and drafting.
+- **Offline models in the browser load faster**, and in browsers without JSPI the model file is no longer copied into memory (wllama 4.1).
+- **DeepSeek V4.1 Flash** is DeepSeek's 14 December update, made for work with tools, at less than half the price per message. It's already in every version of Quo.
+
+### Fixed
+
+- **Security fixes** from Chromium and V8 (Electron 44.13), and in the part that checks for updates.
+- **Claude Agent** — the fixes in the newest Agent SDK.
+
 ## Quo Desktop 1.9.3
 
 2026-12-14
