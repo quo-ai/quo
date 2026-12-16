@@ -174,8 +174,10 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     if (!choice) return;
     // The chat whole, pictures and documents included, for what is sent to the model (chat/store.ts).
     if (base) base = await whole(base);
-    // A folder added just for this message (it is not in this render's state yet), else the chat's own.
-    const code = started ?? codeMode.code;
+    // A folder added just for this message (it is not in this render's state yet), else the chat's own. One that has
+    // ended meanwhile (the person moved to another chat before the reply started) is left out: the model can open it again.
+    const chosen = started ?? codeMode.code;
+    const code = chosen && !chosen.closed ? chosen : null;
     setFailure(null);
     setUndo(null);
     stickToBottom.current = true;
@@ -206,6 +208,14 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     const setStatus = (next: ChatStatus) => setRunStatus(chatId, next, controller);
     const target: ReplyTarget = { prior: modelMessages(current.messages.filter(m => m.id !== assistant.id)), update, setStatus, onContext: (tokens, exact) => shown.current === chatId && setLive({ tokens, exact }), chatId, thinking, signal: controller.signal, steer: () => takeSteering(chatId) };
 
+    // The folders this reply works in stay open until it ends, whatever happens on screen meanwhile, and Stop stops
+    // what is running in them (agent/session.ts).
+    const using: Array<() => void> = [];
+    const hold = (session: CodeSession) => {
+      using.push(session.use());
+      controller.signal.addEventListener('abort', () => session.stop(), { once: true });
+    };
+    if (code) hold(code);
     beginGeneration(); // Quo Sync waits until the reply is finished
     try {
       const searching = web.on && web.how === 'tools';
@@ -228,8 +238,9 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
         setStatus('generating');
         const changes = await replyWithAgent(choice, null, controller.signal, target, {
           open: async (kind, name) => {
-            const opened = await codeMode.openProject(kind, name);
+            const opened = await codeMode.openProject(kind, name, chatId);
             if (opened.session) {
+              hold(opened.session);
               rememberChatProject(current.id, opened.session.project.id);
               opened.session.webOn = searching; // the settings say whether models may search; the model decides when
             }
@@ -284,6 +295,7 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
       current = { ...current, messages: current.messages.filter(m => m.id !== assistant.id || m.content || m.steps?.length || m.images?.length).map(m => (m.id === assistant.id ? { ...m, steps: settleSteps(m.steps, controller.signal.aborted ? 'stopped' : 'failed') } : m)) };
       publish(current, true);
     } finally {
+      for (const release of using) release();
       // Stopped before the model wrote anything: the message is taken out of the chat and put back in the box to change,
       // as OpenCode does. A new chat with nothing else in it goes too.
       if (withdrawn.current.delete(chatId) && isBlank(current.messages.find(m => m.id === assistant.id))) {

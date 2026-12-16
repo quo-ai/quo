@@ -28,7 +28,9 @@ const { RememberedLevels } = require('./levels');
  *  - A session belongs to the window that started it.
  */
 
-const MAX_SESSIONS = 4;
+// Several chats can be working at once, each in a session of its own, in one folder or in several: a reply keeps its
+// session until it ends (the page ends it then, web agent/session.ts), so a session never ends because another started.
+const MAX_SESSIONS = 8;
 const MAX_PROJECTS = 60; // folders the person chose, kept as long as a chat may remember one (web agent/session.ts)
 const DIALOG_DETAIL_CHARS = 3000;
 
@@ -191,8 +193,7 @@ function setupAgent({ web = null, mcp = null } = {}) {
       const answer = await ask(window, { kind: 'folder', title: `Let Quo work in ${project.name}?`, detail: `${project.name}\n${whereIs(real)}`, view: { kind: 'folder', mode: 'existing', name: project.name, where: whereIs(real) } });
       if (answer !== 'once' && answer !== 'session') throw new AgentError('denied', 'The person didn’t want Quo to work in that folder.');
     }
-    for (const [id, entry] of sessions) if (entry.owner === event.sender.id && entry.project === project.id) endSession(id);
-    if (sessions.size >= MAX_SESSIONS) throw new AgentError('busy', 'Too many Code sessions are open. Close one first.');
+    if (sessions.size >= MAX_SESSIONS) throw new AgentError('busy', 'Too many chats are working in folders at once. Wait for one to finish, or take the folder away from one.');
     const id = crypto.randomBytes(8).toString('hex');
     const window = BrowserWindow.fromWebContents(event.sender) ?? undefined;
     const session = new AgentSession({ root: real, name: project.name, repos, web, webSession: id, autoReadOnly: autoReadOnly !== false, compact: compact === true, creditQuo: creditQuo !== false, allowPush: allowPush !== false, openExternal: url => shell.openExternal(url), approve: request => ask(window, request), mcp });

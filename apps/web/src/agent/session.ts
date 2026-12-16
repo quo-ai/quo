@@ -62,9 +62,21 @@ export class CodeSession {
   autonomy: Autonomy = 'ask';
   /** The settings let models search (and the computer is online): the web tools are offered to the model only then. */
   webOn = true;
+  /** Replies working in it now (use()): ending it waits for them. */
+  private users = 0;
+  /** Asked to end while a reply was still working in it: it ends when the last one is done. */
+  private ending = false;
+  /** The person took the folder away from the chat (takeAway()). */
+  private takenAway = false;
+  private ended = false;
 
   private constructor(private bridge: DesktopAgent, readonly info: CodeSessionInfo, readonly project: CodeProject) {
     if (info.autonomy === 'risky' || info.autonomy === 'all') this.autonomy = info.autonomy;
+  }
+
+  /** Ended, by Quo once nothing needed it or by the person taking the folder away. */
+  get closed(): boolean {
+    return this.ended;
   }
 
   /** The tools to offer the model right now. */
@@ -135,6 +147,7 @@ export class CodeSession {
 
   /** Runs a tool. A failure comes back as a result the model can read, never as an exception. */
   async run(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+    if (this.closed) return { ok: false, text: this.takenAway ? 'The person took the folder away from this chat, so you can’t use its files now.' : 'This folder isn’t open in the chat any more.', display: { kind: 'error' } };
     try {
       return unwrap(await this.bridge.tool(this.info.sessionId, name, args));
     } catch (error) {
@@ -147,7 +160,43 @@ export class CodeSession {
     void this.bridge.abort(this.info.sessionId).catch(() => {});
   }
 
+  /**
+   * A reply works in this session until the reply ends. Moving to another chat, choosing another folder or model, or
+   * Code mode becoming unavailable doesn't take the folder away from it: the session ends after the reply, if it was
+   * asked to end meanwhile. Call the function this returns when the reply ends.
+   */
+  use(): () => void {
+    this.users++;
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      this.users--;
+      if (this.users === 0 && this.ending) this.close();
+    };
+  }
+
+  /** Ends the session now, or when the replies working in it are done. */
   end(): void {
+    if (this.users > 0) this.ending = true;
+    else this.close();
+  }
+
+  /** Its chat is on screen again before its reply ended: it doesn't end then after all. False if it has ended already. */
+  keep(): boolean {
+    this.ending = false;
+    return !this.closed;
+  }
+
+  /** The person took the folder away from the chat: it ends at once, also under a reply that is working, which is told so. */
+  takeAway(): void {
+    this.takenAway = true;
+    this.close();
+  }
+
+  private close(): void {
+    if (this.ended) return;
+    this.ended = true;
     void this.bridge.end(this.info.sessionId).catch(() => {});
   }
 }
