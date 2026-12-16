@@ -2,6 +2,11 @@
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Desktop 1.9.5] - 2026-12-16
+
+### Fixed
+- **Code mode keeps its folder while you work in other chats** — a reply could lose its folder partway through, and every step after that said "That Code session has ended": when another chat opened the same folder, when you went back to the chat before it finished, when you chose another model while it worked, or when a chat working in the background asked for a folder. A reply now keeps its folder until it finishes, and up to eight chats can work in folders at once. Taking the folder away still stops it at once, and the model is told why.
+
 ## [Desktop 1.9.4] - 2026-12-16
 
 ### Added
