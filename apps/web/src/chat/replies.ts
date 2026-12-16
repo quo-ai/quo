@@ -1,4 +1,4 @@
-import { AGENT_MAX_MESSAGES, ASK_TOOL, CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
+import { AGENT_MAX_MESSAGES, ARCHIVE_TOOLS, ASK_TOOL, CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
 import { runAgent, countChanges, CONTEXT_CHARS } from '../agent/loop';
 import { agentContextChars, askLocalAgentModel, prepareLocalAgent } from '../agent/local';
 import { AGENT_MAX_TOKENS, askOwnAgentModel } from '../agent/own';
@@ -9,6 +9,7 @@ import type { ThinkChoice, ThinkLevel } from '../../shared/thinking';
 import { wireThinking } from './thinking';
 import { openProjectTool, type FolderOpener } from '../agent/folder';
 import { runSubagent, TASK_TOOL } from '../agent/subagent';
+import { runArchiveTool } from '../agent/archive';
 import { isToolServerTool, runToolServerTool, toolServersFor } from '../agent/toolServers';
 import type { CodeSession } from '../agent/session';
 import type { AgentMessage, AgentStep, StepReply } from '../agent/types';
@@ -113,7 +114,8 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
   const light = choice.kind === 'cloud' && choice.model.free && !choice.model.agent;
   // Helpers (the task tool) are for models with room to spare: not offline ones, whose window is small, nor the free one.
   // The question tool goes with them (agent/questions.ts), and needs the chat it is asked in.
-  const toolsNow = () => (!session ? [FOLDER_TOOL, ...(webBefore ? WEB_TOOLS : [])] : choice.kind === 'local' || light ? session.tools : [...session.tools, TASK_TOOL, ...(chatId ? [ASK_TOOL] : [])]);
+  // The person's saved chats (agent/archive.ts) go to every model, folder or not; they run here in the page.
+  const toolsNow = () => [...(!session ? [FOLDER_TOOL, ...(webBefore ? WEB_TOOLS : [])] : choice.kind === 'local' || light ? session.tools : [...session.tools, TASK_TOOL, ...(chatId ? [ASK_TOOL] : [])]), ...ARCHIVE_TOOLS];
   // Tools from tool servers the person turned on (desktop), beside Quo's own; not for the free model, whose tokens Quo pays.
   const toolServers = light ? [] : await toolServersFor(choice.kind === 'local');
   // Web search turned on or off since this chat's last message: say so, or the model may repeat what it said before.
@@ -176,6 +178,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
         session = opened.session;
         return opened.result;
       }
+      if (ARCHIVE_TOOLS.includes(name)) return runArchiveTool(name, args, { chatId, compact: choice.kind === 'local' });
       if (!session && webBefore && WEB_TOOLS.includes(name)) return runWebTool(folder!.webSessionId!, name, args, choice.kind === 'local');
       // A tool server's tool: through the Code session's approvals, or the chat's own (asked about in the same window).
       if (isToolServerTool(name)) return session ? session.run(name, args) : runToolServerTool(chatId ?? 'chat', name, args, signal);
@@ -215,7 +218,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
  * app runs, for the user's own key or an offline model. It may open only addresses the user wrote, a search returned,
  * or a page it has read links to (web/sessions.js in the desktop app).
  */
-export async function replyWithWeb(choice: OwnChoice | LocalChoice, sessionId: string, signal: AbortSignal, { prior, update, setStatus, onContext }: ReplyTarget): Promise<void> {
+export async function replyWithWeb(choice: OwnChoice | LocalChoice, sessionId: string, signal: AbortSignal, { prior, update, setStatus, onContext, chatId }: ReplyTarget): Promise<void> {
   const compact = choice.kind === 'local';
   await allowUserUrls(sessionId, [...prior].reverse().find(m => m.role === 'user')?.content ?? '');
   if (choice.kind === 'local') {
@@ -226,7 +229,7 @@ export async function replyWithWeb(choice: OwnChoice | LocalChoice, sessionId: s
   let system = webSystemPrompt(compact ? 'local' : 'cloud', new Date().toLocaleDateString('en-CA')); // today on the person's clock, as 2026-10-19
   // What the user asked Quo to remember goes to offline models only, as in a plain offline chat.
   if (choice.kind === 'local') system += memoryPrompt(await listMemories().catch(() => []), Math.min(1500, Math.floor(choice.model.contextSize * 0.35)));
-  const options = (onText: (text: string, reasoning?: string) => void) => ({ tools: WEB_TOOLS, project: 'web', platform: 'linux', system, signal, onText });
+  const options = (onText: (text: string, reasoning?: string) => void) => ({ tools: [...WEB_TOOLS, ...ARCHIVE_TOOLS], project: 'web', platform: 'linux', system, signal, onText });
   const outcome = await runAgent(agentHistory(prior, loopTakesFiles(choice)), {
     signal,
     maxSteps: 8,
@@ -234,7 +237,7 @@ export async function replyWithWeb(choice: OwnChoice | LocalChoice, sessionId: s
       ? (messages, onText) => askOwnAgentModel(choice.provider, choice.model, messages, options(onText))
       : (messages, onText) => askLocalAgentModel(choice.model, messages, options(onText)),
     contextChars: choice.kind === 'own' ? contextChars(choice.model) : agentContextChars(choice.model.contextSize),
-    runTool: (name, args) => runWebTool(sessionId, name, args, compact),
+    runTool: (name, args) => (ARCHIVE_TOOLS.includes(name) ? runArchiveTool(name, args, { chatId, compact }) : runWebTool(sessionId, name, args, compact)),
     onUpdate: progress(update),
     onContext,
   });

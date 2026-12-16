@@ -9,7 +9,7 @@ import { FREE_BUDGET_MESSAGE, freeBudgetReached, freeRemaining, refundFreeMessag
 import { HttpError, readJson } from './http.js';
 import { freeSubject, identify } from './identity.js';
 import { defaultLevel, isLevel, levelFromLegacy, reasoningParam, type ThinkLevel } from '../shared/thinking.js';
-import { AGENT_MAX_MESSAGES, CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, isFolderless, WEB_TOOLS } from '../shared/agentTools.js';
+import { AGENT_MAX_MESSAGES, ARCHIVE_TOOLS, CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, isFolderless, WEB_TOOLS } from '../shared/agentTools.js';
 import { validOffset, type Environment } from '../shared/environment.js';
 import { agentSystemPrompt, AGENT_TOOL_NAMES, parseNotes, READ_ONLY_TOOLS, toolDefinitions, toolServerDefinitions, toolServerTools, type Platform } from '../shared/agentTools.js';
 import { streamChat, UpstreamError, type ChatMessage, type ToolCall } from './openrouter.js';
@@ -336,7 +336,8 @@ function parseAgent(input: NonNullable<ChatRequest['agent']>, model: NonNullable
   const wanted = role === 'summarize' ? [] : role === 'explore' ? [...READ_ONLY_TOOLS] : role === 'worker' ? CHANGE_HELPER_TOOLS.filter(name => requested.includes(name) || READ_ONLY_TOOLS.includes(name)) : AGENT_TOOL_NAMES.filter(name => requested.includes(name) && !(light && name === 'task'));
   // A chat with no folder yet (the model can ask for one with open_project) has that tool and nothing else.
   const folderless = role === 'main' && isFolderless(wanted);
-  const names = folderless ? ['open_project', ...WEB_TOOLS.filter(name => wanted.includes(name))] : wanted;
+  // The person's saved chats (search_chats, read_chat) go with it too: they are read in the app, never by the server.
+  const names = folderless ? ['open_project', ...WEB_TOOLS.filter(name => wanted.includes(name)), ...ARCHIVE_TOOLS.filter(name => wanted.includes(name))] : wanted;
   if (role !== 'summarize' && !folderless && !READ_ONLY_TOOLS.every(name => names.includes(name))) throw new HttpError(400, 'bad_tools', 'Code mode needs at least the tools that read files.');
   const platform: Platform = input.platform === 'win32' || input.platform === 'darwin' ? input.platform : 'linux';
   const project = (typeof input.project === 'string' ? input.project : '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 60) || 'project';

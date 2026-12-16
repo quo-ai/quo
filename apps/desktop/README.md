@@ -123,6 +123,8 @@ A coding agent in the chat: with a capable cloud model (the frontier ones, and a
 
 **`/review` and `/init`** send a fixed request as the person's own message (`REVIEW_REQUEST`, `NOTES_REQUEST` in `shared/prompts.ts`), as Claude Code's `/code-review` and `/init` do: `/review` asks for a review of the changes not committed yet (`git status`/`git diff`, which run without asking), following the project's REVIEW.md if it has one, and changing nothing; `/init` asks for the project's AGENTS.md (the notes Quo reads), written or improved through the usual approvals, and is not offered in plan mode. Neither adds a tool or loosens an approval.
 
+**Earlier chats** (`apps/web/src/agent/archive.ts`): the agent, and any chat that uses tools, can search the person's saved chats by words and dates and read one a part at a time (`search_chats`, `read_chat`), including earlier parts of this one that were summarised. They run in the page, read only, with size limits, and only when the model calls them; each search and read shows as a step.
+
 **Context:** the page learns a project's name and roughly where it is (`location.js`: the last few folders, home as `~`, never the full path), its branch and changed-file count (`git.js`: a read-only `git status` run by the app with the file-system monitor off), and can ask for files matching part of a name for the `@` picker (`files/fuzzy.js`, skipping dependencies and secrets, like every file tool).
 
 **Also:** *plan mode* offers only the reading tools and the desktop app refuses everything else; *Undo* (`history.js`) puts a file back only if it is still exactly as the agent left it; the project's `AGENTS.md` or `CLAUDE.md` goes to the model as capped, secret-cleaned notes that can't override the rules (`instructions.js`).

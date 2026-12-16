@@ -184,9 +184,9 @@ export const Chat = forwardRef<ChatHandle, ChatProps>(function Chat(
     // "/image …" asks for an image outright.
     const imageAsk = asImageAsk(userText);
     if (imageAsk) userText = imageAsk;
-    const user: Message = { id: newId(), role: 'user', content: userText, ...(sent.length ? { attachments: sent } : {}) };
+    const user: Message = { id: newId(), role: 'user', content: userText, timestamp: now, ...(sent.length ? { attachments: sent } : {}) };
     // Marked as being written until it ends (cleared below), so a reply Quo closes during is known as cut off (agent/settle.ts).
-    const assistant: Message = { id: newId(), role: 'assistant', content: '', modelId: choice.model.id, modelName: choice.model.name, cloud, working: true, ...(choice.kind === 'own' ? { own: choice.provider.name } : {}) };
+    const assistant: Message = { id: newId(), role: 'assistant', content: '', timestamp: now, modelId: choice.model.id, modelName: choice.model.name, cloud, working: true, ...(choice.kind === 'own' ? { own: choice.provider.name } : {}) };
     let current: Conversation = base
       ? { ...base, updatedAt: now, messages: [...base.messages, user, assistant] }
       : { id: newId(), title: titleFrom(userText || sent[0]?.name || 'New chat'), createdAt: now, updatedAt: now, messages: [user, assistant] };

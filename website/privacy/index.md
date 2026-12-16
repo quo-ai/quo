@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated 12 December 2026. Applies to the Quo apps (phone, web and desktop) and this website.
+Last updated 16 December 2026. Applies to the Quo apps (phone, web and desktop) and this website.
 
 **In short:** Quo runs its AI on your device. Your conversations, files, photos, voice and memories are processed and stored only on your device and are never sent to us or anyone else, unless you choose the optional cloud model in Quo Web or the desktop app; those messages, and any files or photos you attach to them, are sent to the model’s provider to answer, and nobody keeps them. If you choose to turn on Quo Sync (optional, and it needs a Quo account), your chats and memories are uploaded only after being encrypted on your device with a key we never receive, so we still can’t read them. To fix crashes and improve the app, Quo collects limited usage and crash data that never includes your content: in the EU and EEA only if you allow it, and anywhere you can turn it off at any time in Settings.
 
@@ -94,6 +94,8 @@ Files you attach (PDFs, text files and photos) are read on your computer. With a
 ### Optional cloud model
 
 Quo Web and the desktop app also offer a free cloud model, clearly marked and used only when you pick it. When you do, the messages in that chat are sent through our server to OpenRouter, which passes them to the model’s provider (for example OpenAI) to write the reply. We only use providers that don’t train on your messages, and our server doesn’t store them. Most of these providers keep nothing; with some models, such as OpenAI’s and Google’s, your messages may be kept for a limited time, only to check for abuse.
+
+**Your earlier chats.** A model that works with tools (in Code mode, and in chats in the desktop app) can search and read the chats saved in Quo when it needs something from them, and the chat shows each time it does. With an offline model this stays on your device. With a cloud model, a model you reach with your own API key, or Claude Agent, what it reads goes to that model’s provider with the rest of the conversation. Pictures and the contents of attached files are never read this way, only their names.
 
 In **Code mode** (desktop app, only when you turn it on and choose a project folder) with an offline model, nothing leaves your computer. With a paid cloud model, the files Quo reads from that folder, and the output of commands you approve, are sent to the model’s provider as part of the conversation, in the same way. Quo never reads secrets files (such as .env files and keys), changes a file or runs a command only after you confirm it in a window the page can’t click (apart from a few read-only checks, such as `git status`, that run on their own and can’t change anything), and has no internet access other than downloading public GitHub repositories you or the model ask to look at, web search when it is on, and pushing your project to its own remote (such as your GitHub repository) when you ask and approve that push.
 

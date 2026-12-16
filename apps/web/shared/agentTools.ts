@@ -168,6 +168,30 @@ export const AGENT_TOOLS: AgentTool[] = [
     },
   },
   {
+    name: 'search_chats',
+    description: 'Search the user’s saved chats in Quo, this one included, by words and by dates. Use it when the user refers to another chat or to something said before that is not in this conversation, or when an earlier part of this conversation was summarised and you need its details. Gives the matching chats, newest first, with their dates and short excerpts. Then read one with read_chat.',
+    parameters: {
+      type: 'object',
+      properties: {
+        words: { type: 'string', description: 'Words to find; a chat must have all of them. Leave out to list chats by date.' },
+        from: { type: 'string', description: 'The first day, as YYYY-MM-DD.' },
+        to: { type: 'string', description: 'The last day, as YYYY-MM-DD.' },
+      },
+    },
+  },
+  {
+    name: 'read_chat',
+    description: 'Read one of the user’s saved chats, a part at a time: what the user and the replies said, numbered, with dates where they are known. Use an id that search_chats gave, or "this" for this chat. Gives the newest part first; to go back, read again from an earlier message number.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The chat’s id from search_chats, or "this".' },
+        from: { type: 'number', description: 'The first message to read, counted from 1. Leave out for the newest messages.' },
+      },
+      required: ['id'],
+    },
+  },
+  {
     name: 'open_project',
     description: 'Start work in a project folder on the user’s computer, to read and change their files and run commands. The user approves every change and command. Call it when the request needs their own files or code, or asks you to make files, a script, a website or an app. Do not call it for general questions, or for code you can show in your reply. kind "existing" uses their project; kind "new" makes an empty folder for something new. If they do not choose a folder, continue as a normal chat.',
     parameters: {
@@ -262,6 +286,8 @@ export const AGENT_TOOLS: AgentTool[] = [
 export const AGENT_TOOL_NAMES = AGENT_TOOLS.map(tool => tool.name);
 /** The question tool, which the page answers itself (src/agent/questions.ts): only the main agent in a project gets it. */
 export const ASK_TOOL = 'ask_user';
+/** The user's saved chats, searched and read in the page (src/agent/archive.ts): every model that works with tools gets them, never helpers or summaries. */
+export const ARCHIVE_TOOLS = ['search_chats', 'read_chat'];
 export const WEB_TOOLS = ['web_search', 'fetch_url'];
 export const READ_ONLY_TOOLS = ['list_directory', 'read_file', 'find_files', 'search_text'];
 /**

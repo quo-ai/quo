@@ -38,6 +38,8 @@ export function describeRunning(tool: string, args: Args): string {
     case 'open_in_browser': return `Waiting for your OK to open ${clip(text(args.target), 50)}…`;
     case 'open_project': return args.kind === 'new' ? 'Making a folder for this…' : 'Looking for your project folder…';
     case 'ask_user': return `Asking you: ${clip(text(args.question, 'a question'), 80)}`;
+    case 'search_chats': return 'Searching your chats…';
+    case 'read_chat': return 'Reading a chat…';
     case 'command_output': return `Checking ${text(args.id, 'a background command')}…`;
     case 'stop_command': return `Stopping ${text(args.id, 'a background command')}…`;
     case 'task': return args.kind === 'change' ? `Helper making a change: ${clip(text(args.description, 'a change'), 60)}…` : `Helper: ${clip(text(args.description, 'looking into it'), 60)}…`;
@@ -78,6 +80,13 @@ export function describeDone(tool: string, args: Args, result: ToolResult): Pick
     // The question stays readable under the answer.
     case 'answer': return { status: 'done', title: display.skipped ? 'You skipped its question' : `You answered: ${clip(text(display.answer), 70)}`, detail: text(display.question) ? { kind: 'note', body: text(display.question) } : undefined };
     case 'background_stop': return { status: 'done', title: `Stopped ${text(display.id)}: ${clip(text(display.command), 50)}` };
+    // The person's saved chats (agent/archive.ts): which ones a model found, and which part of which it read.
+    case 'chats': {
+      const titles = Array.isArray(display.titles) ? (display.titles as unknown[]).map(String) : [];
+      const what = display.words ? `for “${clip(text(display.words), 40)}”` : 'by date';
+      return { status: 'done', title: `Searched your chats ${what}: ${plural(Number(display.found ?? 0), 'chat')} found`, ...(titles.length ? { detail: { kind: 'output' as const, body: titles.map(title => `• ${title}`).join('\n') } } : {}) };
+    }
+    case 'chat': return { status: 'done', title: `Read your chat “${clip(text(display.title), 50)}”, messages ${display.from}–${display.to} of ${display.total}` };
     case 'task': {
       // What the helper did, step by step, then its report: so its work can be opened, not only its answer.
       const done = Array.isArray(display.done) ? (display.done as unknown[]).map(String) : [];
@@ -131,6 +140,8 @@ function verb(tool: string, args: Args): string {
     case 'open_in_browser': return `Opening ${clip(text(args.target), 50)}`;
     case 'open_project': return args.kind === 'new' ? 'Making a folder' : 'Opening your project folder';
     case 'ask_user': return 'Asking you a question';
+    case 'search_chats': return 'Searching your chats';
+    case 'read_chat': return 'Reading a chat';
     case 'command_output': return `Checking ${text(args.id, 'a background command')}`;
     case 'stop_command': return `Stopping ${text(args.id, 'a background command')}`;
     case 'task': return args.kind === 'change' ? `Helper making a change: ${clip(text(args.description, 'a change'), 60)}` : `Helper: ${clip(text(args.description, 'looking into it'), 60)}`;
