@@ -230,6 +230,23 @@ test('the person can restart at once, or not at all, while Quo works', async () 
   assert.equal(idle.updater.installs, 1);
 });
 
+test('restarting now after choosing to wait restarts once, not again as the windows close', async () => {
+  const answers = ['wait', 'now'];
+  const updater = fakeUpdater('1.8.1');
+  const work = workTracker();
+  work.set(7, 2);
+  const controller = updateController({ load: async () => ({ autoUpdater: updater, selfUpdate: true }), version: '1.8.0', blocked: () => null, ask: async () => {}, work, confirm: async () => answers.shift() });
+  await controller.check({ person: true });
+  updater.emit('update-downloaded', { version: '1.8.1' });
+  await controller.install(); // "Restart when they finish"
+  assert.equal(updater.installs, 0);
+  await controller.install(); // then "Restart now", in Settings
+  assert.equal(updater.installs, 1);
+  assert.equal(controller.status().waiting, undefined);
+  work.set(7, 0); // Quo quitting closes its window, which counts as the work ending
+  assert.equal(updater.installs, 1);
+});
+
 test('after a check at start-up, the restart prompt waits until nothing is running', async () => {
   const updater = fakeUpdater('1.8.1');
   const work = workTracker();

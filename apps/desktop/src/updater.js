@@ -100,6 +100,29 @@ function restartInto(autoUpdater, { env = process.env, onQuit = listener => app.
 }
 
 /**
+ * Installs an update at most once, and only while its download is there. electron-updater replaces an AppImage by
+ * deleting it and moving the download into its place, so a second install deletes the new AppImage and has nothing to
+ * move: Quo is gone (it happened in a sandbox on 16 December 2026). Its quit handler runs a second install whenever
+ * quitAndInstall is called again after one that worked (the refusal clears its own mark), and another Quo sharing the
+ * download (a second sandbox) would do the same as it quits. `missing` hears of a download that has gone.
+ */
+function installOnce(autoUpdater, { exists = file => fs.existsSync(file), missing = () => {} } = {}) {
+  if (typeof autoUpdater.install !== 'function') return; // macOS: Quo's Mac app doesn't install updates
+  const install = autoUpdater.install.bind(autoUpdater);
+  let installed = false;
+  autoUpdater.install = (...args) => {
+    if (installed) return false;
+    const file = autoUpdater.installerPath;
+    if (typeof file !== 'string' || !exists(file)) {
+      missing();
+      return false;
+    }
+    installed = install(...args) === true;
+    return installed;
+  };
+}
+
+/**
  * Replies running in the app's windows, as each page reports them (web chat/runs.ts). Restarting cuts them off, so a
  * restart waits for them: the prompt after a download appears only once nothing is running, and a restart the person
  * asks for while something is offers to wait.
@@ -171,12 +194,17 @@ function updateController({ load, version, blocked, tell = tellAboutUpdate, ask 
   let byPerson = false;
   let wired = null;
   let waitingToRestart = false;
+  /** Restarts now. A wait for replies is over then: the windows closing as Quo quits must not restart it a second time. */
+  const restartNow = autoUpdater => {
+    waitingToRestart = false;
+    return restartInto(autoUpdater);
+  };
   /** Restarts into the update, unless replies are running: then the person chooses to wait for them, go now, or not. */
   const restart = async () => {
     const autoUpdater = await wire();
-    if (work.busy() === 0) return restartInto(autoUpdater);
+    if (work.busy() === 0) return restartNow(autoUpdater);
     const choice = await confirm(work.busy());
-    if (choice === 'now') return restartInto(autoUpdater);
+    if (choice === 'now') return restartNow(autoUpdater);
     if (choice !== 'wait') {
       waitingToRestart = false;
       return;
@@ -184,12 +212,18 @@ function updateController({ load, version, blocked, tell = tellAboutUpdate, ask 
     if (waitingToRestart) return;
     waitingToRestart = true;
     work.whenIdle(() => {
-      if (waitingToRestart) restartInto(autoUpdater);
+      if (waitingToRestart) restartNow(autoUpdater);
     });
   };
   const wire = () =>
     (wired ??= (async () => {
       const { autoUpdater, selfUpdate } = await load();
+      installOnce(autoUpdater, {
+        missing: () => {
+          warn('the downloaded update has gone, so nothing was installed');
+          state = { state: 'error' };
+        },
+      });
       autoUpdater.autoDownload = selfUpdate;
       // "Later" still installs the update the next time Quo quits.
       autoUpdater.autoInstallOnAppQuit = true;
@@ -294,4 +328,4 @@ function setupUpdates() {
   });
 }
 
-module.exports = { initAutoUpdates, setupUpdates, updateController, restartInto, workTracker, readUpdateChecks, writeUpdateChecks, hasDeveloperId, toldAbout, rememberTold };
+module.exports = { initAutoUpdates, setupUpdates, updateController, restartInto, installOnce, workTracker, readUpdateChecks, writeUpdateChecks, hasDeveloperId, toldAbout, rememberTold };
