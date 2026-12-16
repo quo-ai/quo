@@ -126,6 +126,18 @@ describe('a session belongs to the window that started it', () => {
     assert.deepEqual(await call('agent:changes', staying, { sessionId: kept }), { ok: [] });
   });
 
+  it('stops listening for its window closing once it has ended, however many come and go', async () => {
+    const { call, start, sessions } = agentWith(['app']);
+    const page = windowPage(1);
+    for (let i = 0; i < 30; i++) await call('agent:end', page, { sessionId: (await start(page, 'app')).ok.sessionId });
+    assert.equal(page.sender.listenerCount('destroyed'), 0);
+    await start(page, 'app');
+    assert.equal(page.sender.listenerCount('destroyed'), 1);
+    page.sender.emit('destroyed');
+    assert.equal(sessions.size, 0);
+    assert.equal(page.sender.listenerCount('destroyed'), 0);
+  });
+
   it('starts only in a folder from the person’s list', async () => {
     const { start, sessions } = agentWith(['app']);
     const page = windowPage(1);

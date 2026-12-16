@@ -197,8 +197,10 @@ function setupAgent({ web = null, mcp = null } = {}) {
     const id = crypto.randomBytes(8).toString('hex');
     const window = BrowserWindow.fromWebContents(event.sender) ?? undefined;
     const session = new AgentSession({ root: real, name: project.name, repos, web, webSession: id, autoReadOnly: autoReadOnly !== false, compact: compact === true, creditQuo: creditQuo !== false, allowPush: allowPush !== false, openExternal: url => shell.openExternal(url), approve: request => ask(window, request), mcp });
-    sessions.set(id, { session, owner: event.sender.id, project: project.id, controllers: new Set() });
-    event.sender.once('destroyed', () => endSession(id));
+    // Ends with its window; a session that ends before then stops listening, so a long day of chats adds up to nothing.
+    const closed = () => endSession(id);
+    event.sender.once('destroyed', closed);
+    sessions.set(id, { session, owner: event.sender.id, controllers: new Set(), unlisten: () => event.sender.removeListener('destroyed', closed) });
     // A level the person chose, in the native dialog, to keep for this very folder; any other folder starts at "ask".
     const kept = levels.get(real);
     if (kept) session.setAutonomy(kept);
@@ -312,6 +314,7 @@ function setupAgent({ web = null, mcp = null } = {}) {
   function endSession(id) {
     const entry = sessions.get(id);
     if (entry) {
+      entry.unlisten();
       abortAll(entry);
       entry.session.close();
     }
