@@ -254,10 +254,11 @@ describe('Claude Agent with the real SDK and Claude Code', { skip, timeout: 900_
     const kept = await sdk.listSessions({ dir: cwd, includeWorktrees: false });
     // Said with the folders, because the SDK and Claude Code must agree on how a working folder's path names one.
     assert.ok(kept.length >= 1, `a conversation is kept while Quo uses it (working folder ${cwd}; Claude Code keeps: ${fs.existsSync(projects) ? fs.readdirSync(projects).join(', ') : 'nothing'})`);
+    // Claude Code also keeps the pictures tools gave it, in a folder beside the transcript (tool-results): they go too.
+    const keptFiles = () => (fs.existsSync(projects) ? fs.readdirSync(projects, { recursive: true }).map(String).filter(name => name.endsWith('.jsonl') || name.includes('tool-results')) : []);
     await within(sessions.closeAll(), 'closing');
     await sweep();
     assert.deepEqual(await sdk.listSessions({ dir: cwd, includeWorktrees: false }), []);
-    const left = fs.existsSync(projects) ? fs.readdirSync(projects, { recursive: true }).filter(name => String(name).endsWith('.jsonl')) : [];
-    assert.deepEqual(left, []);
+    assert.deepEqual(keptFiles(), []);
   });
 });

@@ -10,7 +10,8 @@ const path = require('node:path');
 
 const SYSTEM = 'You are Quo (live test). Use the tools to look before you answer.';
 // A 1x1 PNG, as the page hands a picture over.
-const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
+// A real picture (32 by 32, one colour): Claude Code reads and checks a tool's pictures, and refuses a 1 by 1 one as damaged.
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR42mPQiDpBU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAODvKExmO3+hAAAAAElFTkSuQmCC';
 const TOOLS = [
   { type: 'function', function: { name: 'read_file', description: `Reads a text file in the project. ${'x'.repeat(2100)}`, parameters: { type: 'object', properties: { path: { type: 'string', description: 'Path, relative to the project.' } }, required: ['path'] } } },
   { type: 'function', function: { name: 'run_command', description: 'Runs a command in the project, after the person approves it.', parameters: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] } } },
