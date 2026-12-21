@@ -75,7 +75,7 @@ interface Event {
   message?: { usage?: Usage; model?: string };
   content_block?: { type?: string; id?: string; name?: string; content?: unknown };
   index?: number;
-  delta?: { type?: string; text?: string; partial_json?: string; thinking?: string; stop_reason?: string; citation?: { url?: unknown; title?: unknown } };
+  delta?: { type?: string; text?: string; partial_json?: string; thinking?: string; stop_reason?: string; stop_details?: { category?: unknown } | null; citation?: { url?: unknown; title?: unknown } };
   usage?: Usage;
   error?: { message?: string };
 }
@@ -87,6 +87,17 @@ interface Usage {
 }
 
 const FINISH: Record<string, string> = { tool_use: 'tool_calls', end_turn: 'stop', stop_sequence: 'stop', max_tokens: 'length' };
+/** What a refusal's category is about, in words (Anthropic's refusal categories); an unknown one is left unnamed. */
+const REFUSED_ABOUT: Record<string, string> = { cyber: 'security', bio: 'biology', cryptanalysis: 'breaking encryption', frontier_llm: 'building AI models', reasoning_extraction: 'the model’s own reasoning', general_harms: 'possible harm' };
+
+/**
+ * Anthropic's safety check stopped the reply (stop reason `refusal`, an ordinary response otherwise). Said as such:
+ * the reply that ends there is cut short or empty, which would otherwise read as the model having nothing to say.
+ */
+export function refusal(category: unknown): ProviderError {
+  const about = typeof category === 'string' && Object.hasOwn(REFUSED_ABOUT, category) ? ` (${REFUSED_ABOUT[category]})` : '';
+  return new ProviderError(200, 'provider_refused', `Claude declined this request: Anthropic’s safety check stopped the reply${about}. Change the request, or choose another model.`, 'anthropic');
+}
 /** The efforts Anthropic's `output_config.effort` takes (a model's list says which of them it has: providers/listing.ts). */
 const EFFORTS: string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
@@ -177,6 +188,7 @@ export const anthropic: Adapter = {
         }
         case 'message_delta':
           counted(event.usage);
+          if (event.delta?.stop_reason === 'refusal') throw refusal(event.delta.stop_details?.category);
           if (event.delta?.stop_reason) reply.finish = FINISH[event.delta.stop_reason] ?? event.delta.stop_reason;
           if (event.delta?.stop_reason === 'max_tokens') reply.cut = true;
           break;

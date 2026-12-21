@@ -164,6 +164,21 @@ describe('reading Anthropic’s stream', () => {
     expect(reply).toEqual({ content: 'Hi there', reasoning: 'Let me see.', toolCalls: [], finish: 'stop', usage: { input: 125, output: 9 } });
   });
 
+  it('says so when Anthropic’s safety check stops the reply, naming what it was about when it says', async () => {
+    const refused = (details: object | undefined) => readAnthropic(events(
+      ['message_start', { type: 'message_start', message: { usage: { input_tokens: 3 } } }],
+      ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text' } }],
+      ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Here is how' } }],
+      ['message_delta', { type: 'message_delta', delta: { stop_reason: 'refusal', ...(details ? { stop_details: details } : {}) }, usage: { output_tokens: 4 } }],
+      ['message_stop', { type: 'message_stop' }],
+    ));
+    await expect(refused({ type: 'refusal', category: 'cyber', explanation: 'x' })).rejects.toMatchObject({ code: 'provider_refused', message: expect.stringMatching(/^Claude declined this request: Anthropic’s safety check stopped the reply \(security\)\./) });
+    await expect(refused({ type: 'refusal', category: 'cryptanalysis' })).rejects.toMatchObject({ message: expect.stringContaining('(breaking encryption)') });
+    for (const details of [undefined, { type: 'refusal', category: null }, { type: 'refusal', category: 'toString' }, { type: 'refusal', category: 'something new' }]) {
+      await expect(refused(details)).rejects.toMatchObject({ code: 'provider_refused', message: expect.stringContaining('stopped the reply. Change the request') });
+    }
+  });
+
   it('assembles tool calls from streamed JSON, in order', async () => {
     const reply = await readAnthropic(events(
       ['message_start', { type: 'message_start', message: { usage: { input_tokens: 1 } } }],
