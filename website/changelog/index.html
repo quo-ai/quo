@@ -43,6 +43,19 @@
 <h1>What’s new in Quo</h1>
 <p class="meta">Last updated 7 December 2026. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>
 <p>Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (<code>desktop-v*</code> tags); the phone app has its own numbers. The format follows <a href="https://keepachangelog.com/en/1.0.0/">Keep a Changelog</a>.</p>
+<h2 id="desktop-1-9-6">Quo Desktop 1.9.6</h2>
+<p class="meta">2026-12-21</p>
+<h3>Added</h3>
+<ul>
+<li><strong>Claude Opus 5.6 and Sonnet 5.6 in Claude Agent</strong> — Anthropic's newest models, starting at medium effort as Claude Code runs them. With your own Anthropic key they're already in the model list.</li>
+<li><strong>Gemini Helium</strong> in place of Gemini 4 Hydrogen: Google's successor, at the same price. It's already in every version of Quo.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li><strong>Updating on Linux no longer deletes Quo</strong> — choosing "Restart when they finish" and then "Restart now" could leave no Quo to start, and so could two copies of Quo sharing one download. An update is now installed once, and only while its download is there.</li>
+<li><strong>When Claude declines a request</strong> made with your own Anthropic key, Quo says so and what it was about, instead of saying the model wrote nothing.</li>
+<li><strong>Electron 44.13.3</strong>, its newest patch release.</li>
+</ul>
 <h2 id="desktop-1-9-5">Quo Desktop 1.9.5</h2>
 <p class="meta">2026-12-16</p>
 <h3>Fixed</h3>

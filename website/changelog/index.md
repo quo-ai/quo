@@ -4,6 +4,21 @@ Last updated 7 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blo
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Quo Desktop 1.9.6
+
+2026-12-21
+
+### Added
+
+- **Claude Opus 5.6 and Sonnet 5.6 in Claude Agent** — Anthropic's newest models, starting at medium effort as Claude Code runs them. With your own Anthropic key they're already in the model list.
+- **Gemini Helium** in place of Gemini 4 Hydrogen: Google's successor, at the same price. It's already in every version of Quo.
+
+### Fixed
+
+- **Updating on Linux no longer deletes Quo** — choosing "Restart when they finish" and then "Restart now" could leave no Quo to start, and so could two copies of Quo sharing one download. An update is now installed once, and only while its download is there.
+- **When Claude declines a request** made with your own Anthropic key, Quo says so and what it was about, instead of saying the model wrote nothing.
+- **Electron 44.13.3**, its newest patch release.
+
 ## Quo Desktop 1.9.5
 
 2026-12-16
