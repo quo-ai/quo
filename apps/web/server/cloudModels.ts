@@ -39,7 +39,7 @@ export interface CloudModel {
   maxOutput: number;
 }
 
-// Listed in the order people see them, checked against OpenRouter on 16 Dec 2026. Every id must exist there
+// Listed in the order people see them, checked against OpenRouter on 21 Dec 2026. Every id must exist there
 // (server/__tests__/cloudModels.test.ts checks the shape, not the ids). Prices: a closed model's list price;
 // a model many hosts serve (the open ones) at about the median host's price, never the cheapest, because
 // these figures reserve credits before a reply and tell people what a message costs. Too low a figure would
@@ -64,7 +64,7 @@ const CATALOG: CloudModel[] = [
 
   // Everyday
   { id: 'anthropic/claude-haiku-5.5', name: 'Claude Haiku 5.5', provider: 'Anthropic', description: 'Quick, thoughtful replies at a very low cost.', agent: true, tier: 'everyday', released: '2026-10-07', usdIn: 0.1, usdOut: 0.5, thinking: { mandatory: false, efforts: ['low', 'medium', 'high', 'xhigh', 'max'], off: 'effort', defaultOn: true, default: 'medium' }, vision: true, maxOutput: 8192 },
-  { id: 'google/gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', provider: 'Google', description: 'Fast, multilingual and great value.', agent: true, tier: 'everyday', released: '2026-11-12', usdIn: 1.5, usdOut: 7.5, thinking: { mandatory: true, efforts: ['low', 'medium', 'high', 'xhigh'], off: false, defaultOn: true, default: 'medium' }, vision: true, maxOutput: 8192 },
+  { id: 'google/gemini-helium', name: 'Gemini Helium', provider: 'Google', description: 'Fast, multilingual and great value.', agent: true, tier: 'everyday', released: '2026-12-18', usdIn: 1.5, usdOut: 7.5, thinking: { mandatory: true, efforts: ['minimal', 'low', 'medium', 'high', 'xhigh'], off: false, defaultOn: true, default: 'medium' }, vision: true, maxOutput: 8192 },
   { id: 'deepseek/deepseek-v4.1-flash-1214', name: 'DeepSeek V4.1 Flash', provider: 'DeepSeek', description: 'Open model, quick and very low cost, made for work with tools.', agent: true, tier: 'everyday', released: '2026-12-14', usdIn: 0.1, usdOut: 0.5, thinking: { mandatory: false, efforts: ['low', 'high', 'max'], off: 'effort', defaultOn: true, default: 'high' }, vision: true, maxOutput: 8192 },
   // Also the free model where the free model's maker doesn't serve (server/regions.ts), so it has the free model's small Code mode.
   { id: 'qwen/qwen4-35b-a3b', name: 'Qwen4 35B', provider: 'Qwen', description: 'Open model, quick, strong at code and languages.', agent: false, agentLight: true, tier: 'everyday', released: '2026-12-04', usdIn: 0.06, usdOut: 0.36, thinking: { mandatory: false, efforts: ['low', 'high', 'xhigh'], off: 'effort', defaultOn: true, default: 'high' }, vision: true, maxOutput: 8192 },
