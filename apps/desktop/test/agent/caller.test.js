@@ -10,6 +10,7 @@ const path = require('node:path');
 const { describe, it } = require('node:test');
 const { HELPER_TOOLS } = require('../../src/agent/caller');
 const { AgentSession, TOOL_NAMES } = require('../../src/agent/session');
+const { WebService } = require('../../src/web/service');
 const { temp, write } = require('./helpers');
 
 const onWindows = process.platform === 'win32';
@@ -74,6 +75,16 @@ describe('a helper’s calls', () => {
     const strict = demo({ autoReadOnly: false });
     assert.equal((await strict.session.callTool('run_command', { command: 'git status' }, { by: look })).display.code, 'read_only');
     assert.deepEqual(strict.asked, []);
+  });
+
+  it('for an unknown address name the right one, also when a helper and the agent ask at the same moment', async () => {
+    // The real service, which asks about one address at a time: the second question waits for the first one's answer.
+    const service = new WebService({ keys: {}, config: { get: async () => ({}) }, fetchPageFn: async url => ({ url, text: 'page', contentType: 'text/plain' }) });
+    const { session, asked } = demo({ web: service });
+    const open = (url, by) => session.callTool('fetch_url', { url }, { by });
+    const results = await Promise.all([open('https://one.example.com/', web), open('https://two.example.com/', { id: 'r1' }), open('https://three.example.com/', web)]);
+    assert.ok(results.every(result => result.ok));
+    assert.deepEqual(asked.map(request => [request.view.url, request.helper]), [['https://one.example.com/', true], ['https://two.example.com/', undefined], ['https://three.example.com/', true]]);
   });
 
   it('ask for one that changes things exactly as the agent’s own do, and say a helper asked', async () => {
