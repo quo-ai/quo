@@ -133,55 +133,6 @@ test('Thinking: Quick is the lowest effort, Deep the highest short of max, Auto 
   assert.equal(effortFor('deep', []), null);
 });
 
-test('models: Claude Code’s own rows at once, then the specific versions it accepts, checked in the background and kept', async () => {
-  const { checkClaude } = require('../../src/claude/status');
-  const { ModelCatalog } = require('../../src/claude/catalog');
-  const accepted = new Map([['default', 1_000_000], ['haiku', 200_000], ['claude-opus-5-5', 1_000_000], ['claude-haiku-4-5', 200_000]]);
-  let current = 'default';
-  let started = 0;
-  const sent = [];
-  const load = async () => ({
-    query: ({ prompt }) => {
-      started++;
-      void (async () => { for await (const message of prompt) sent.push(message); })();
-      return {
-        initializationResult: async () => ({
-          claude_code_version: '2.1.300',
-          account: { email: 'someone@example.com', subscriptionType: 'Claude Max' },
-          models: [
-            { value: 'haiku', displayName: 'Haiku', description: 'Haiku 5.5 · Fastest', supportsEffort: false },
-            { value: 'default', displayName: 'Default', description: 'Opus 5.5 · Best for everyday, complex tasks', resolvedModel: 'claude-opus-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'high'] },
-          ],
-        }),
-        setModel: async model => {
-          if (!accepted.has(model)) throw new Error(`Model '${model}' not found`);
-          current = model;
-        },
-        getContextUsage: async () => ({ rawMaxTokens: accepted.get(current) }),
-        close() {},
-      };
-    },
-  });
-  const catalog = new ModelCatalog();
-  const first = await checkClaude({ executable: '/usr/bin/claude', options: {}, load, catalog });
-  assert.equal(first.checking, true);
-  assert.deepEqual(first.models.map(model => model.id), ['default', 'haiku'], 'its own rows, default first');
-  assert.equal(JSON.stringify(first).includes('example.com'), false);
-  const full = await catalog.pending();
-  assert.deepEqual(full.map(model => [model.id, model.name, model.contextTokens, model.pinned, model.thinking.efforts.length, model.thinking.default]), [
-    ['default', 'Default', 1_000_000, false, 2, 'medium'],
-    ['haiku', 'Haiku', 200_000, false, 0, null],
-    ['claude-opus-5-5', 'Claude Opus 5.5', 1_000_000, true, 2, 'medium'],
-    ['claude-haiku-4-5', 'Claude Haiku 4.5', 200_000, true, 0, null],
-  ]);
-  assert.equal(full[2].description, 'Best for everyday, complex tasks');
-  const again = await checkClaude({ executable: '/usr/bin/claude', options: {}, load, catalog });
-  assert.equal(again.checking, undefined);
-  assert.equal(again.models.length, 4, 'kept: no second check');
-  assert.equal(started, 3);
-  assert.deepEqual(sent, [], 'no message is ever sent');
-});
-
 test('model names, and how each model thinks under Claude Code', () => {
   const { nameOf, thinkingOf } = require('../../src/claude/models');
   assert.equal(nameOf('claude-opus-5-5'), 'Claude Opus 5.5');

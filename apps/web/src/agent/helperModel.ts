@@ -5,7 +5,8 @@ import { isUnlocked } from '../cloud/access';
 import { codeSettings } from '../codeSettings';
 import { choiceKey, type ModelChoice } from '../models';
 import type { ProviderAccount } from '../providers/accounts';
-import { isClaudeAgent } from '../providers/claudeAgent';
+import { reachedWith } from '../providers/claudeAgent';
+import { claudeChoices, useClaudeModels } from '../providers/claudeCatalog';
 import type { OwnModel } from '../providers/ownModels';
 
 /**
@@ -15,11 +16,14 @@ import type { OwnModel } from '../providers/ownModels';
  * provider; the choice says so where it is made.
  */
 
-/** The models a helper can run on now: made for work with tools, and usable (unlocked, or with a key). Never offline ones: their window is small. */
-export function helperModels(catalog: CloudCatalog | null, own: OwnModel[], accounts: ProviderAccount[], account: Account | null): ModelChoice[] {
+/**
+ * The models a helper can run on now: made for work with tools, and usable (unlocked, or with a key). Never offline ones:
+ * their window is small. `claude`: Claude Agent's newest models, chosen in a chat before or not.
+ */
+export function helperModels(catalog: CloudCatalog | null, own: OwnModel[], accounts: ProviderAccount[], account: Account | null, claude: OwnModel[] = []): ModelChoice[] {
   return [
     ...(catalog?.models ?? []).filter(model => model.agent && !model.free && isUnlocked(model, account)).map(model => ({ kind: 'cloud' as const, model })),
-    ...own.filter(model => model.agent).flatMap(model => {
+    ...[...own, ...claude.filter(model => !own.some(listed => listed.id === model.id))].filter(model => model.agent).flatMap(model => {
       const provider = accounts.find(entry => entry.info.id === model.provider);
       return provider && (provider.configured || provider.info.custom) ? [{ kind: 'own' as const, model, provider: provider.info }] : [];
     }),
@@ -31,10 +35,11 @@ const listeners = new Set<() => void>();
 
 /** Keeps the list as the app's models change (App). */
 export function useHelperModels(catalog: CloudCatalog | null, own: OwnModel[], accounts: ProviderAccount[], account: Account | null): void {
+  const claude = useClaudeModels();
   useEffect(() => {
-    usable = helperModels(catalog, own, accounts, account);
+    usable = helperModels(catalog, own, accounts, account, claudeChoices(claude));
     listeners.forEach(listener => listener());
-  }, [catalog, own, accounts, account]);
+  }, [catalog, own, accounts, account, claude]);
 }
 
 /** The list, for the setting. */
@@ -52,4 +57,4 @@ export function helperChoice(chat: ModelChoice, models: ModelChoice[] = usable, 
 
 /** A model and where it runs: "Gemini Helium in Quo’s cloud", "GPT-6 with your OpenAI key". */
 export const modelAndPlace = (choice: ModelChoice): string =>
-  `${choice.model.name} ${choice.kind === 'local' ? 'on this device' : choice.kind === 'cloud' ? 'in Quo’s cloud' : isClaudeAgent(choice.provider) ? 'with Claude Agent' : `with your ${choice.provider.name} key`}`;
+  `${choice.model.name} ${choice.kind === 'local' ? 'on this device' : choice.kind === 'cloud' ? 'in Quo’s cloud' : `with ${reachedWith(choice.provider.name)}`}`;

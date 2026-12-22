@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { app, ipcMain } = require('electron');
 const { trusted } = require('../trust');
-const { findClaude } = require('./locate');
+const { findClaude, markOf } = require('./locate');
 const { loadSdk } = require('./sdk');
 const { baseOptions, childEnv, workingFolder } = require('./options');
 const { ModelCatalog } = require('./catalog');
@@ -51,15 +51,28 @@ function setupClaude() {
       }
     });
 
-  // `check: false` only looks for the program; `check: true` also starts it to see the sign-in and models.
-  handle('claude:status', async ({ check }) => {
+  // `check: false` only looks for the program (`program`: a mark that changes when it is updated); `check: true` also
+  // starts it to see the sign-in and models; with `again`, models the person couldn't use before are tried once more.
+  const statusOf = async check => {
     const executable = findClaude();
-    if (check !== true || !executable) return { installed: Boolean(executable) };
-    return checkClaude({ executable, options: base(), catalog });
+    if (!executable) return { installed: false };
+    return { ...(check ? await checkClaude({ executable, options: base(), catalog }) : { installed: true }), program: markOf(executable) };
+  };
+  handle('claude:status', ({ check, again }) => {
+    if (check === true && again === true) catalog.again();
+    return statusOf(check === true);
   });
 
-  // The full model list, once the check that `claude:status` started is done (null when none is running).
-  handle('claude:models', async () => ((await catalog.pending()?.catch(() => null)) ?? null));
+  // The models once the check that `claude:status` started is done (null before any status); with `all`, every version
+  // Quo knows, which are asked about now if they weren't yet (the person opened that list).
+  handle('claude:models', async ({ all }) => {
+    if (all === true) {
+      if (!catalog.last) await statusOf(true);
+      return catalog.all();
+    }
+    await catalog.pending()?.catch(() => {});
+    return catalog.last ? catalog.list(catalog.last) : null;
+  });
 
   handle('claude:request', async (payload, event) => {
     const request = checkRequest(payload);

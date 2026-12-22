@@ -1,13 +1,13 @@
 'use strict';
 
-const { canCheck, listOf, rowsOf } = require('./catalog');
+const { ModelCatalog, canCheck, listOf, rowsOf } = require('./catalog');
 const { versionProblem } = require('./session');
 const { loadSdk } = require('./sdk');
 
 /**
- * Whether Claude Code is installed and signed in, and which models it offers. Starting it and reading what it reports
- * at start-up sends no message, so this uses none of the person's plan. The page is told how they're signed in (a
- * Claude plan, an API key, a cloud provider), never their email or organization.
+ * Whether Claude Code is installed and signed in, and which models it offers. Starting it and reading what it reports at
+ * start-up sends no message (checking a model it doesn't list does: catalog.js). The page is told how they're signed in
+ * (a Claude plan, an API key, a cloud provider), never their email or organization.
  */
 
 const STATUS_MS = 30_000;
@@ -33,30 +33,35 @@ async function openProbe(options, load = loadSdk) {
 }
 
 /**
- * The status, with the full model list when `catalog` has it for this version and sign-in. Otherwise the list is
- * Claude Code's own rows, `checking` is set, and the catalog checks the specific versions in the background.
+ * The status, with the models as far as `catalog` knows them for this version and sign-in. When something is left to ask
+ * (a window, a newer model than Claude Code's short name stands for), `checking` is set and the same process asks it in
+ * the background.
  */
-async function checkClaude({ executable, options, load = loadSdk, catalog = null }) {
+async function checkClaude({ executable, options, load = loadSdk, catalog = new ModelCatalog() }) {
   if (!executable) return { installed: false };
-  const { session, close } = await openProbe(options, load);
+  const open = () => openProbe(options, load);
+  let probe = await open();
   try {
     const init = await Promise.race([
-      session.initializationResult(),
+      probe.session.initializationResult(),
       new Promise((_, reject) => setTimeout(() => reject(new Error('Claude Code didn’t start within 30 seconds.')), STATUS_MS).unref?.()),
     ]);
     const account = accountOf(init.account);
     const status = { installed: true, version: init.claude_code_version ?? null, problem: versionProblem(init.claude_code_version), ...account };
-    if (!account.signedIn || status.problem) return { ...status, models: listOf(rowsOf(init), new Map()) };
-    const key = `${status.version}|${account.kind}|${account.plan ?? ''}`;
-    const known = catalog?.cached(key);
-    if (known) return { ...status, models: known };
-    const checking = Boolean(catalog && canCheck(init));
-    if (checking) void catalog.check(key, () => openProbe(options, load)).catch(() => {});
-    return { ...status, models: listOf(rowsOf(init), new Map()), checking };
+    const rows = rowsOf(init);
+    if (!account.signedIn || status.problem) return { ...status, models: listOf(rows, new Map()) };
+    catalog.last = { key: `${status.version}|${account.kind}|${account.plan ?? ''}`, rows, able: canCheck(init), open };
+    const { models, refused, complete } = catalog.list(catalog.last);
+    if (complete) return { ...status, models, refused };
+    if (!catalog.pending()) {
+      catalog.check(catalog.last, probe).catch(() => {});
+      probe = null; // the check closes it
+    }
+    return { ...status, models, refused, checking: true };
   } catch (error) {
     return { installed: true, problem: `Claude Code couldn’t start: ${String(error?.message ?? error).slice(0, 200)}` };
   } finally {
-    close();
+    probe?.close();
   }
 }
 

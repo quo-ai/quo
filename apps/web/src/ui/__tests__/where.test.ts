@@ -53,3 +53,17 @@ describe('the facts under a reply', () => {
     for (const facts of [replyFacts(reply({ cloud: true, charged: 1 } as Partial<Message>)), replyFacts(reply())]) for (const fact of facts) expect(fact).not.toContain('·');
   });
 });
+
+describe('who a reply came through', () => {
+  it('is said as it is: a key, or for Claude Agent the person’s Claude Code login', async () => {
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { ModelChange, ReplyWhere } = await import('../chat/Where');
+    const said = (message: Message) => renderToStaticMarkup(createElement(ReplyWhere, { message }));
+    expect(said(reply({ own: 'OpenAI', modelName: 'GPT-6.2 Sol' }))).toContain('Written by GPT-6.2 Sol with your OpenAI key');
+    expect(said(reply({ own: 'Claude Agent', modelName: 'Claude Opus 5.6' }))).toContain('Written by Claude Opus 5.6 with your Claude Code login');
+    const moved = (provider: string) => renderToStaticMarkup(createElement(ModelChange, { move: { to: 'own', name: 'X', provider } }));
+    expect(moved('OpenAI')).toContain('Messages go straight to OpenAI with your key, not through Quo.');
+    expect(moved('Claude Agent')).toContain('Messages go straight to Anthropic with your Claude Code login, not through Quo.');
+  });
+});

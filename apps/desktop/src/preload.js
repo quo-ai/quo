@@ -88,8 +88,8 @@ contextBridge.exposeInMainWorld('quoDesktop', {
   // it never sees the login and can't choose the program or its settings.
   ...(hasClaude && {
     claude: {
-      status: options => invoke('claude:status', { check: options?.check === true }),
-      models: () => invoke('claude:models'),
+      status: options => invoke('claude:status', { check: options?.check === true, again: options?.again === true }),
+      models: options => invoke('claude:models', { all: options?.all === true }),
       request: request => invoke('claude:request', request),
       abort: id => invoke('claude:abort', { id }),
       // How many replies may answer at once (a number; main checks it).

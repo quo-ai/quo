@@ -1,6 +1,7 @@
 import { CLAUDE_AGENT_NOTE } from '../../shared/prompts';
 import type { ClaudeEffort, ThinkChoice } from '../../shared/thinking';
-import { claudeBridge, unwrap, type ClaudeEvent, type ClaudeModel, type ClaudeStatus, type DesktopClaude } from '../native';
+import { readableModel } from '../chat/modelName';
+import { claudeBridge, unwrap, type ClaudeEvent, type ClaudeModel, type ClaudeModelList, type ClaudeStatus, type DesktopClaude } from '../native';
 import { toast } from '../ui/Toasts';
 import { noteUsage } from './claudeUsage';
 import { ProviderError } from './errors';
@@ -19,15 +20,17 @@ import { applyClaudeAtOnce } from './claudeAtOnce';
 export const CLAUDE_AGENT: ProviderInfo = { id: 'claude-agent', name: 'Claude Agent', protocol: 'claude-agent', baseUrl: '', usage: true };
 
 export const isClaudeAgent = (provider: Pick<ProviderInfo, 'id'>): boolean => provider.id === CLAUDE_AGENT.id;
+/** What the person reaches a provider with, by its name: "your OpenAI key", or for Claude Agent "your Claude Code login". */
+export const reachedWith = (provider: string): string => (provider === CLAUDE_AGENT.name ? 'your Claude Code login' : `your ${provider} key`);
 
 /** The most messages the desktop app takes in one Claude Agent request (`maxMessages` in apps/desktop/src/claude/validate.js). */
 export const CLAUDE_AGENT_MAX_MESSAGES = 4000;
 
 
-/** Whether Claude Code is on this computer; `check` also starts it to see the sign-in and the models (no message is sent). */
-export async function claudeStatus(check: boolean, bridge: DesktopClaude | null = claudeBridge()): Promise<ClaudeStatus> {
+/** Whether Claude Code is on this computer; `check` also starts it to see the sign-in and the models (`again`: another look, at the person's wish). */
+export async function claudeStatus(check: boolean, bridge: DesktopClaude | null = claudeBridge(), again = false): Promise<ClaudeStatus> {
   if (!bridge) return { installed: false };
-  return unwrap(await bridge.status({ check }));
+  return unwrap(await bridge.status({ check, ...(again ? { again } : {}) }));
 }
 
 export async function listClaudeModels(bridge: DesktopClaude | null = claudeBridge()): Promise<ListedModel[]> {
@@ -64,17 +67,20 @@ export function claudeThinking(spec: ClaudeModel['thinking']): { levels: ThinkCh
   return { levels, hints, start: fallback ?? 'auto' };
 }
 
-/** The full model list, once the check Claude Code's status started is done; null when there was none to wait for. */
-export async function claudeModels(bridge: DesktopClaude | null = claudeBridge()): Promise<ClaudeModel[] | null> {
-  return bridge ? unwrap(await bridge.models()) : null;
+/** The models once the check Claude Code's status started is done (null when there was none), or every version Quo knows. */
+export async function claudeModels(all = false, bridge: DesktopClaude | null = claudeBridge()): Promise<ClaudeModelList | null> {
+  return bridge ? unwrap(await bridge.models({ all })) : null;
 }
 
-/** A model Claude Code offers, as the model lists show it. */
+/** Whether a row is a family's short name ("opus" for some Claude Opus), so the exact model it stands for says it best. */
+export const isFamily = (model: ClaudeModel): boolean => !model.pinned && /^claude-([a-z]+)-[\d-]+$/.exec(model.resolved ?? '')?.[1] === model.id;
+
+/** A model Claude Code offers, as the model lists show it: by the exact model a short name stands for now ("Claude Opus 5.6"). */
 export function listedModel(model: ClaudeModel): ListedModel {
   const { levels, hints, start } = claudeThinking(model.thinking);
   return {
     id: model.id,
-    name: model.name,
+    name: (isFamily(model) && readableModel(model.resolved)) || model.name,
     tools: true,
     group: model.pinned ? 'Specific versions' : 'Always the newest',
     ...(model.description ? { description: model.description } : {}),

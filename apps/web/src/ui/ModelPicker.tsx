@@ -7,12 +7,13 @@ import type { CloudCatalog, CloudModel } from '../cloud/catalog';
 import { groupModels } from '../cloud/groups';
 import type { ModelChoice } from '../models';
 import type { ProviderAccount } from '../providers/accounts';
-import { CLAUDE_AGENT } from '../providers/claudeAgent';
-import { exactModel, useClaudeModels } from '../providers/claudeCatalog';
+import { CLAUDE_AGENT, listedModel, reachedWith } from '../providers/claudeAgent';
+import { exactModel, refreshClaudeModelsIfOld, useClaudeModels } from '../providers/claudeCatalog';
 import { readableModel } from '../chat/modelName';
 import type { OwnModel } from '../providers/ownModels';
 import type { DownloadState } from '../storage/downloads';
 import { ClaudeAgentModels } from './ClaudeAgentModels';
+import { ClaudeAgentStart } from './ClaudeAgentStart';
 import { CloudModelRow } from './CloudModelRow';
 import { formatBytes, percent } from './format';
 import { DeviceIcon } from './chat/Where';
@@ -47,6 +48,8 @@ export function ModelPicker({ choice, catalog, account, downloads, onChoose, onM
   // Words typed in the menu's search box: every section shows what matches, in full.
   const [query, setQuery] = useState('');
   useEffect(() => { if (!open) { setMore(new Set()); setQuery(''); } }, [open]);
+  // Claude's newest models are there when the menu is, with nothing to add in the settings (claudeCatalog.ts).
+  useEffect(() => { if (open) void refreshClaudeModelsIfOld(); }, [open]);
   const claudeOffered = useClaudeModels();
   const anchor = useRef<HTMLDivElement>(null);
 
@@ -94,8 +97,9 @@ export function ModelPicker({ choice, catalog, account, downloads, onChoose, onM
     .filter(group => group.models.length > 0);
   // Claude Agent lists everything Claude Code offers once it is known (ClaudeAgentModels), not only what was added.
   const claudeOwn = own.filter(m => m.provider === CLAUDE_AGENT.id);
-  const showClaude = providers.some(p => p.info.id === CLAUDE_AGENT.id && p.configured) && (claudeOwn.length > 0 || claudeOffered.length > 0)
-    && (!q || [...claudeOwn, ...claudeOffered].some(m => fits(m.name, CLAUDE_AGENT.name)));
+  const hasClaude = providers.some(p => p.info.id === CLAUDE_AGENT.id && p.configured);
+  const usesClaude = claudeOwn.length > 0 || claudeOffered.length > 0;
+  const showClaude = hasClaude && (usesClaude ? !q || [...claudeOwn, ...claudeOffered.map(listedModel)].some(m => fits(m.name, CLAUDE_AGENT.name)) : fits(CLAUDE_AGENT.name));
   // The search box, once the menu is long enough to need one (Claude Code added one at 25 models).
   const searchable = allLocalModels().length + (catalog?.models.length ?? 0) + own.length + claudeOffered.length > 12;
   const nothing = Boolean(q) && !models.length && !free.length && !frontier.length && !everyday.length && !ownGroups.length && !showClaude;
@@ -122,7 +126,7 @@ export function ModelPicker({ choice, catalog, account, downloads, onChoose, onM
       <button type="button" className="chip press model-chip" data-where={!choice ? 'none' : choice.kind === 'local' ? 'device' : 'cloud'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)} title={exact ? `${shown} (${exact})` : undefined}>
         {choice?.kind === 'cloud' ? <Cloud size={14} aria-hidden="true" /> : choice?.kind === 'own' ? <KeyRound size={13} aria-hidden="true" /> : choice ? <DeviceIcon size={14} /> : <span className="status-dot off" />}
         <span className="chip-name">{shown}</span>
-        {choice && <span className="vh">{choice.kind === 'local' ? ', on this device' : choice.kind === 'own' ? `, with your ${choice.provider.name} key` : ', in the cloud'}</span>}
+        {choice && <span className="vh">{choice.kind === 'local' ? ', on this device' : choice.kind === 'own' ? `, with ${reachedWith(choice.provider.name)}` : ', in the cloud'}</span>}
         <ChevronDown className="chev" size={13} />
       </button>
 
@@ -163,7 +167,7 @@ export function ModelPicker({ choice, catalog, account, downloads, onChoose, onM
               );
             })}
             {moreRow('device', device.hidden, 'offline model')}
-            {showClaude && <ClaudeAgentModels own={claudeOwn} selected={selected} onPick={pick} query={q} />}
+            {showClaude && (usesClaude ? <ClaudeAgentModels own={claudeOwn} selected={selected} onPick={pick} query={q} /> : <ClaudeAgentStart />)}
             {ownGroups.map(({ provider, models }) => {
               const rows = section(`own:${provider.id}`, models, m => selected === `own:${m.id}`);
               return (

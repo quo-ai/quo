@@ -1,3 +1,4 @@
+import { reachedWith } from '../providers/claudeAgent';
 import { readableModel } from './modelName';
 import { newId, type Conversation, type Message } from './types';
 
@@ -13,7 +14,7 @@ const who = (message: Message): string => {
   if (message.role === 'user') return 'You';
   if (message.summary) return 'Summary of the earlier messages';
   const name = readableModel(message.served) ?? message.modelName ?? 'Quo';
-  return message.own ? `${name} (your ${message.own} key)` : message.cloud ? `${name} (Quo’s cloud)` : `${name} (on this device)`;
+  return message.own ? `${name} (${reachedWith(message.own)})` : message.cloud ? `${name} (Quo’s cloud)` : `${name} (on this device)`;
 };
 
 /** A line of text that can't start or end a Markdown construct by accident: one line, no pipes or brackets broken open. */

@@ -50,7 +50,7 @@ def _pages(models):
                  ('Set it up', '''<ol>
 <li>Install <a href="https://code.claude.com/docs/en/overview">Claude Code</a> from Anthropic, then sign in: run <code>claude auth login</code> in a terminal.</li>
 <li>Install the <a href="/#desktop">Quo desktop app</a>.</li>
-<li>In Quo, open <strong>Models &amp; storage → Your keys → Claude Agent</strong> and pick a model.</li>
+<li>In Quo, open the model menu at the top left, choose <strong>Use your Claude Code login</strong>, and pick a model. New Claude models show up there by themselves.</li>
 </ol>
 <p>On Windows, install Claude Code with Anthropic’s installer: Quo looks for <code>claude.exe</code>.</p>'''),
                  ('What stays yours', '''<ul>

@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -47,4 +48,18 @@ function findClaude({ env = process.env, platform = process.platform, home = os.
   return null;
 }
 
-module.exports = { findClaude };
+/**
+ * A short mark for a copy of Claude Code that changes when it is updated or replaced, so the page knows when to ask it
+ * for its models again. It says nothing about where the copy is. Null when it can't be read.
+ */
+function markOf(file) {
+  try {
+    const real = fs.realpathSync(file);
+    const { size, mtimeMs } = fs.statSync(real);
+    return crypto.createHash('sha256').update(JSON.stringify([real, size, mtimeMs])).digest('hex').slice(0, 16);
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { findClaude, markOf };

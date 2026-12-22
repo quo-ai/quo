@@ -1,10 +1,11 @@
 'use strict';
 
 /**
- * The specific Claude models Quo offers through Claude Code, next to Claude Code's own short names (`opus`, `sonnet`,
- * …, which always mean the newest). Each one is checked with Claude Code when the person opens Claude Agent: it says
- * "not found" for a model it doesn't know and gives each one's window, so a retired entry simply drops out, and a newer
- * model still appears through the short names, whose exact model Claude Code reports.
+ * The specific Claude models Quo knows, next to Claude Code's own short names (`opus`, `sonnet`, …). The newest of each
+ * family is what the short name stands for in Quo, also while the person's Claude Code still means an older one by it
+ * (catalog.js). Each one is checked with Claude Code, which says "not found" for a model the person can't use and gives
+ * each one's window, so a retired entry simply drops out, and a model newer than this list still appears through the
+ * short names, whose exact model Claude Code reports.
  *
  * How each model thinks, as Claude Code runs it: the efforts it takes, the effort Claude Code uses when none is chosen,
  * and whether thinking can be turned off. Claude Code reports the efforts of its own rows itself; those win.
@@ -39,6 +40,23 @@ const KNOWN = [
 ];
 const BY_ID = new Map(KNOWN.map(model => [model.id, model]));
 
+/** "claude-opus-5-6" → opus, 5.6. Null for a name that isn't Anthropic's own for one model (a cloud provider's, "opus[1m]"). */
+function versionOf(id) {
+  const match = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?:-20\d{6})?$/.exec(String(id ?? ''));
+  return match ? { family: match[1], numbers: match[2].split('-').map(Number) } : null;
+}
+
+/** Whether model `a` is a later version than model `b` of the same family. */
+function isLater(a, b) {
+  const [x, y] = [versionOf(a), versionOf(b)];
+  if (!x || !y || x.family !== y.family) return false;
+  for (let i = 0; i < Math.max(x.numbers.length, y.numbers.length); i++) {
+    const difference = (x.numbers[i] ?? 0) - (y.numbers[i] ?? 0);
+    if (difference) return difference > 0;
+  }
+  return false;
+}
+
 /** "claude-opus-5-5" → "Claude Opus 5.5". */
 function nameOf(id) {
   const match = /^claude-([a-z]+)-([\d-]+)$/.exec(id);
@@ -57,4 +75,4 @@ function thinkingOf(model, reported = []) {
   return { efforts: efforts.filter(effort => ALL.includes(effort)), default: known?.default ?? null, off: known?.off ?? false };
 }
 
-module.exports = { KNOWN, nameOf, thinkingOf };
+module.exports = { KNOWN, isLater, nameOf, thinkingOf, versionOf };

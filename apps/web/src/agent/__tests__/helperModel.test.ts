@@ -37,6 +37,6 @@ describe('the model for helpers that read', () => {
   it('is named with the place it runs', () => {
     expect(modelAndPlace({ kind: 'cloud', model: cloud('Gemini Helium') })).toBe('Gemini Helium in Quo’s cloud');
     expect(modelAndPlace({ kind: 'own', model: own('GPT-6', 'openai'), provider: account('openai', true).info })).toBe('GPT-6 with your OpenAI key');
-    expect(modelAndPlace({ kind: 'own', model: own('Sonnet', CLAUDE_AGENT.id), provider: CLAUDE_AGENT })).toBe('Sonnet with Claude Agent');
+    expect(modelAndPlace({ kind: 'own', model: own('Sonnet', CLAUDE_AGENT.id), provider: CLAUDE_AGENT })).toBe('Sonnet with your Claude Code login');
   });
 });

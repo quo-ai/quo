@@ -415,13 +415,21 @@ export interface ClaudeStatus {
   kind?: 'subscription' | 'api_key' | 'cloud' | null;
   /** The Claude plan's name, when it says. */
   plan?: string | null;
-  /**
-   * Claude Code's own rows (short names that always mean the newest), then specific versions (`pinned`). `thinking`: how
-   * it thinks under Claude Code. `contextTokens`: its window, once checked.
-   */
+  /** The models as far as they are known (desktop claude/catalog.js): short names for the newest, then specific versions (`pinned`). */
   models?: ClaudeModel[];
-  /** The specific versions are still being checked; `models()` gives the full list when that is done. */
+  /** Models Quo knows that the person can't use. */
+  refused?: string[];
+  /** Something is still being asked (a newer model, a window); `models()` gives the list when that is done. */
   checking?: boolean;
+  /** A mark that changes when their copy of Claude Code is updated. Also without `check`, which doesn't start it. */
+  program?: string | null;
+}
+
+/** What has been asked about the models: `complete` when nothing was left open (a lost connection leaves things open). */
+export interface ClaudeModelList {
+  models: ClaudeModel[];
+  refused: string[];
+  complete: boolean;
 }
 
 export interface ClaudeModel {
@@ -431,9 +439,12 @@ export interface ClaudeModel {
   pinned?: boolean;
   /** The efforts it takes, Claude Code's default effort for it, and whether thinking can be turned off. */
   thinking?: { efforts: string[]; default: string | null; off: boolean };
+  /** Its window, once checked. */
   contextTokens?: number;
-  /** For a short name: the exact model it stands for now ("claude-sonnet-5-5" for "sonnet"). */
+  /** For a short name: the exact model it stands for now ("claude-sonnet-5-6" for "sonnet"). */
   resolved?: string;
+  /** The model to ask for by name, when Claude Code (not the latest) still means an older one by the short name. */
+  runs?: string;
 }
 
 export type ClaudeEvent =
@@ -444,8 +455,10 @@ export type ClaudeEvent =
   | { id: string; type: 'waiting'; running: number };
 
 export interface DesktopClaude {
-  status: (options: { check: boolean }) => Promise<NativeResult<ClaudeStatus>>;
-  models: () => Promise<NativeResult<ClaudeModel[] | null>>;
+  /** `again`: the person asked for another look, so models they couldn't use before are tried once more. */
+  status: (options: { check: boolean; again?: boolean }) => Promise<NativeResult<ClaudeStatus>>;
+  /** The list once the check under way is done; with `all`, every version Quo knows, asking about those not asked yet. */
+  models: (options?: { all?: boolean }) => Promise<NativeResult<ClaudeModelList | null>>;
   request: (request: { id: string; model: string; messages: unknown[]; tools?: unknown[]; effort?: ThinkChoice; oneOff?: boolean }) => Promise<NativeResult<unknown>>;
   abort: (id: string) => Promise<NativeResult<unknown>>;
   onEvent: (callback: (event: ClaudeEvent) => void) => () => void;

@@ -25,7 +25,7 @@ const KIND_NOTE = {
 } as const;
 
 function summary(status: ClaudeStatus | null): { title: string; sub: string } {
-  if (!status) return { title: 'Checking Claude Code…', sub: 'This sends no message.' };
+  if (!status) return { title: 'Checking Claude Code…', sub: 'Asking it how you’re signed in and which models you can use.' };
   if (!status.installed) return { title: 'Claude Code isn’t installed', sub: 'Install it, sign in, then check again.' };
   if (status.problem) return { title: 'Claude Code needs attention', sub: status.problem };
   if (!status.signedIn) return { title: 'Claude Code isn’t signed in', sub: 'Run `claude auth login` in a terminal, then check again.' };
@@ -41,14 +41,14 @@ export function ClaudeAgentDetail({ selectedKey, onBack, onUse }: ClaudeAgentDet
   const offered = useClaudeModels();
   const usage = useClaudeUsage();
 
-  async function check() {
+  async function check(again = false) {
     setChecking(true);
     try {
-      // The sign-in shows at once; the specific versions take a few seconds more to check.
+      // The sign-in shows at once; a newer model than its short names stand for takes a moment more.
       setStatus(await refreshClaudeModels(found => {
         setStatus(found);
         void refreshProviders();
-      }));
+      }, again));
     } catch (error) {
       setStatus({ installed: true, problem: error instanceof Error ? error.message : 'Something went wrong. Try again.' });
     } finally {
@@ -75,7 +75,7 @@ export function ClaudeAgentDetail({ selectedKey, onBack, onUse }: ClaudeAgentDet
       </p>
       <div className="keys-saved">
         <span className="grow"><span className="title">{title}</span><span className="sub">{sub}</span></span>
-        <button type="button" className="btn btn-soft press small" onClick={() => void check()} disabled={checking}>{checking ? 'Checking…' : 'Check again'}</button>
+        <button type="button" className="btn btn-soft press small" onClick={() => void check(true)} disabled={checking}>{checking ? 'Checking…' : 'Check again'}</button>
       </div>
       {status && !ready && (
         <p className="note">
@@ -96,7 +96,7 @@ export function ClaudeAgentDetail({ selectedKey, onBack, onUse }: ClaudeAgentDet
           <div className="claude-models"><ClaudeAgentModels own={own} selected={selectedKey} onPick={onUse} /></div>
         </>
       )}
-      {ready && status?.checking && <p className="note">Checking which specific versions your plan can use…</p>}
+      {ready && status?.checking && <p className="note">Looking for newer models…</p>}
       {ready && <ClaudeAtOnce />}
     </>
   );

@@ -2,6 +2,7 @@ import { Cloud, KeyRound, Laptop, Smartphone } from 'lucide-react';
 import type { Message } from '../../chat/types';
 import { readableModel } from '../../chat/modelName';
 import { reliabilityNote } from '../../chat/reliability';
+import { CLAUDE_AGENT, reachedWith } from '../../providers/claudeAgent';
 import { automatic } from '../../theme';
 
 /**
@@ -46,7 +47,7 @@ export function ReplyWhere({ message }: { message: Message }) {
   const where = whereOf(message);
   const id = idOf(message);
   const model = id ? `${nameOf(message)} (${id})` : nameOf(message);
-  const label = where === 'device' ? `Written on this device by ${model}` : where === 'cloud' ? `Written in the cloud by ${model}` : `Written by ${model} with your ${message.own} key`;
+  const label = where === 'device' ? `Written on this device by ${model}` : where === 'cloud' ? `Written in the cloud by ${model}` : `Written by ${model} with ${reachedWith(message.own!)}`;
   return (
     <>
       <span className="msg-where" data-where={where} title={label}>
@@ -89,7 +90,7 @@ export function ModelChange({ move }: { move: Move }) {
     return <div className="change" data-to="device" role="note"><DeviceIcon size={16} /><p><b>Back on this device.</b> {move.name} answers here, and nothing more leaves it.</p></div>;
   }
   if (move.to === 'own') {
-    return <div className="change" data-to="cloud" role="note"><KeyRound size={16} aria-hidden="true" /><p><b>{move.name} from here.</b> Messages go straight to {move.provider} with your key, not through Quo.</p></div>;
+    return <div className="change" data-to="cloud" role="note"><KeyRound size={16} aria-hidden="true" /><p><b>{move.name} from here.</b> Messages go straight to {move.provider === CLAUDE_AGENT.name ? 'Anthropic' : move.provider} with {move.provider === CLAUDE_AGENT.name ? reachedWith(move.provider) : 'your key'}, not through Quo.</p></div>;
   }
   return <div className="change" data-to="cloud" role="note"><Cloud size={16} aria-hidden="true" /><p><b>{move.name} from here.</b> Messages from this point go to the cloud to be answered. Quo doesn’t keep them.</p></div>;
 }

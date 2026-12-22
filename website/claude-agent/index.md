@@ -12,7 +12,7 @@ Claude Agent lets the Quo desktop app use Claude through your own Claude Code si
 
 1. Install [Claude Code](https://code.claude.com/docs/en/overview) from Anthropic, then sign in: run `claude auth login` in a terminal.
 2. Install the [Quo desktop app](https://quo.computer/#desktop).
-3. In Quo, open **Models & storage → Your keys → Claude Agent** and pick a model.
+3. In Quo, open the model menu at the top left, choose **Use your Claude Code login**, and pick a model. New Claude models show up there by themselves.
 
 On Windows, install Claude Code with Anthropic’s installer: Quo looks for `claude.exe`.
 

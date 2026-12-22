@@ -81,12 +81,10 @@ export function useOwnModels(): OwnModel[] {
   }, ownModels);
 }
 
-/** Adds a model, or updates it if it's already there. */
-export function addOwnModel(provider: ProviderInfo, apiModel: string, details: OwnModelDetails = {}): OwnModel {
-  const id = ownModelId(provider.id, apiModel);
-  const before = getOwnModel(id);
-  const model: OwnModel = {
-    id,
+/** A model as it is kept, from what a list says about it now and what was known `before`. */
+export function ownModelFrom(provider: ProviderInfo, apiModel: string, details: OwnModelDetails = {}, before?: OwnModel): OwnModel {
+  return {
+    id: ownModelId(provider.id, apiModel),
     provider: provider.id,
     apiModel,
     name: details.name?.trim() || before?.name || apiModel,
@@ -100,6 +98,12 @@ export function addOwnModel(provider: ProviderInfo, apiModel: string, details: O
     ...((details.reasoning ?? before?.reasoning) ? { reasoning: details.reasoning ?? before?.reasoning } : {}),
     ...((details.adaptive ?? before?.adaptive) ? { adaptive: true } : {}),
   };
+}
+
+/** Adds a model, or updates it if it's already there. */
+export function addOwnModel(provider: ProviderInfo, apiModel: string, details: OwnModelDetails = {}): OwnModel {
+  const id = ownModelId(provider.id, apiModel);
+  const model = ownModelFrom(provider, apiModel, details, getOwnModel(id));
   save([...ownModels().filter(m => m.id !== id), model]);
   return model;
 }
