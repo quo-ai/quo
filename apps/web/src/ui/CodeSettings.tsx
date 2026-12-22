@@ -7,6 +7,7 @@ import { NO_STEP_LIMIT, STEP_CHOICES, setCodeSettings, useCodeSettings } from '.
 import { useCustomModels } from '../customModels';
 import { agentBridge, hasNativeEngine, unwrap, type CodeProject } from '../native';
 import type { DownloadState } from '../storage/downloads';
+import { HelperModel } from './HelperModel';
 import { toast } from './Toasts';
 import { Toggle } from './Toggle';
 import { ToolServers, hasToolServers } from './ToolServers';
@@ -78,6 +79,8 @@ export function CodeSettings({ downloads }: { downloads: Record<string, Download
         ))}
       </div>
       <p className="note">For every reply that uses tools, in Code mode or not. Each step is one request to the model. With no limit, a reply runs until the model is done or you press Stop; Quo still stops one that repeats itself or keeps failing.</p>
+
+      <HelperModel />
 
       <div className="sheet-section-title">Project folders Quo remembers</div>
       {projects?.length === 0 && <p className="note">None yet. You choose a folder the first time you turn Code on.</p>}

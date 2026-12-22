@@ -20,9 +20,11 @@ export interface CodeSettings {
   startInPlan: boolean;
   /** The most steps a single reply may take; NO_STEP_LIMIT (0): until the model is done, it repeats itself, keeps failing, or Stop. */
   maxSteps: number;
+  /** The model that helpers which look or search run on, as a choice key ("cloud:…", "own:…"); '' for the chat's own (agent/helperModel.ts). */
+  helperModel: string;
 }
 
-export const DEFAULT_CODE_SETTINGS: CodeSettings = { autoReadOnly: true, autoStart: true, creditQuo: true, allowPush: true, useNotes: true, startInPlan: false, maxSteps: 40 };
+export const DEFAULT_CODE_SETTINGS: CodeSettings = { autoReadOnly: true, autoStart: true, creditQuo: true, allowPush: true, useNotes: true, startInPlan: false, maxSteps: 40, helperModel: '' };
 export const STEP_CHOICES = [10, 20, 40, 80, 150] as const;
 export const NO_STEP_LIMIT = 0;
 
@@ -39,6 +41,7 @@ function read(): CodeSettings {
       useNotes: typeof saved.useNotes === 'boolean' ? saved.useNotes : DEFAULT_CODE_SETTINGS.useNotes,
       startInPlan: typeof saved.startInPlan === 'boolean' ? saved.startInPlan : DEFAULT_CODE_SETTINGS.startInPlan,
       maxSteps: STEP_CHOICES.includes(saved.maxSteps as (typeof STEP_CHOICES)[number]) || saved.maxSteps === NO_STEP_LIMIT ? (saved.maxSteps as number) : DEFAULT_CODE_SETTINGS.maxSteps,
+      helperModel: typeof saved.helperModel === 'string' ? saved.helperModel : DEFAULT_CODE_SETTINGS.helperModel,
     };
   } catch {
     return DEFAULT_CODE_SETTINGS;

@@ -1,7 +1,8 @@
-import { ARCHIVE_TOOLS, ASK_TOOL, FREE_CODE_STEPS, HELPER_ROLE, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
+import { ARCHIVE_TOOLS, ASK_TOOL, FREE_CODE_STEPS, HELPER_ROLE, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt, type HelperKind } from '../../shared/agentTools';
 import { runAgent, countChanges } from '../agent/loop';
 import { agentContextChars, askLocalAgentModel, prepareLocalAgent } from '../agent/local';
 import { askOwnAgentModel } from '../agent/own';
+import { helperChoice, modelAndPlace } from '../agent/helperModel';
 import { codeSettings } from '../codeSettings';
 import { MAX_REMOTE_IMAGES } from '../../shared/content';
 import type { ThinkChoice, ThinkLevel } from '../../shared/thinking';
@@ -119,6 +120,10 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
     helpers: { web: Boolean(session?.tools.includes('web_search')) },
   });
   const route = await agentRoute(choice, scene, thinking);
+  // Helpers that look or search may run on a model of their own (Settings → Code); one that changes things never does.
+  const reading = helperChoice(choice);
+  const readingRoute = reading ? await agentRoute(reading, scene) : route;
+  const routeOf = (kind: HelperKind) => (kind === 'change' ? route : readingRoute);
   // What helpers and summaries took, on top of the agent's own requests: tokens for the person's own keys, credits for
   // Quo's cloud. A balance only goes down as it works.
   const extra = { charged: 0, balance: null as number | null, input: 0, output: 0 };
@@ -138,13 +143,13 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
   // Who the desktop app is told a call is from: this reply, or one of its helpers.
   const replyId = crypto.randomUUID();
   const helpers = new Helpers(kind => {
-    const { choice: model, ask, window, seesPictures } = route;
+    const { choice: model, ask, window, seesPictures } = routeOf(kind);
     return {
       signal,
       ...window,
       // Helpers keep the person's step limit ("No limit" is none for them too).
       maxSteps: maxSteps || Infinity,
-      summarize: summarizeOn(route),
+      summarize: summarizeOn(routeOf(kind)),
       ask: (tools, own) => ask({ role: HELPER_ROLE[kind], tools }, own),
       // A looking helper reads the git history with commands Quo recognises as read-only: not where every command asks, nor
       // on Windows, where none is recognised (desktop agent/commands.js).
@@ -153,6 +158,7 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       // it is and holds it to the helper's kind.
       runTool: async (helper, name, args) => forModel(await session!.run(name, args, { id: `${replyId}:${helper.id}`, helper: helper.kind }), seesPictures),
       stopTools: () => session?.stop(),
+      modelName: model === choice ? undefined : modelAndPlace(model),
       onAnswer: answer => count(model, answer),
     };
   });

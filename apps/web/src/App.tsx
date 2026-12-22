@@ -7,6 +7,7 @@ import { refreshCustomModels, useCustomModels } from './customModels';
 import { nativeBridge } from './native';
 import { deleteConversation, listChats, saveConversation } from './chat/store';
 import { useChatList } from './chat/useChatList';
+import { useHelperModels } from './agent/helperModel';
 import { settleInterrupted } from './agent/settle';
 import type { Conversation } from './chat/types';
 import { getAccount, refreshAccount, subscribeAccount, type Account } from './cloud/account';
@@ -209,6 +210,7 @@ export function App() {
   useCustomModels();
   const ownModels = useOwnModels();
   const providers = useProviders();
+  useHelperModels(catalog, ownModels, providers.accounts, account);
   const installed = allLocalModels().filter(m => downloads[m.id]?.status === 'installed');
   const choice = resolveChoice(selectedKey, installed, catalog, ownModels, providers.accounts);
   const online = useOnline();

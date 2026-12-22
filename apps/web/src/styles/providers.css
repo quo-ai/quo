@@ -26,6 +26,8 @@
 .own-list { display: grid; gap: 2px; max-height: 280px; overflow-y: auto; margin-top: 4px; }
 .own-list .menu-item { padding: 8px; }
 .own-list .menu-item .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick { width: 100%; height: 44px; padding: 0 12px; border-radius: var(--r-card); border: var(--bw) solid var(--rule-strong); background: var(--sheet); color: var(--ink); font: inherit; font-size: var(--t-small); }
+.pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .toggle-list { display: grid; gap: 2px; }
 .toggle-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px; border: 0; border-radius: var(--r-card); background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .toggle-row:hover { background: var(--sheet-2); }

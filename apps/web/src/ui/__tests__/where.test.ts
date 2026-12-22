@@ -41,6 +41,10 @@ describe('the facts under a reply', () => {
     expect(facts).toEqual(['2.2k tokens']);
   });
 
+  it('say what helpers in Quo’s cloud cost, also when the chat runs with the person’s own key', () => {
+    expect(replyFacts(reply({ own: 'OpenAI', charged: 3, usage: { input: 2000, output: 200 } } as Partial<Message>))).toEqual(['2.2k tokens', '3 credits']);
+  });
+
   it('are separate items, never one string joined with dots', () => {
     expect(replyFacts(reply({ stats: { tokens: 200, tokensPerSecond: 41.63 } } as Partial<Message>))).toEqual(['41.6 tokens/s']);
     expect(replyFacts(reply({ cloud: true }))).toEqual(['Free']);

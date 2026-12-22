@@ -21,6 +21,7 @@ vi.mock('../../agent/toolServers', () => ({ isToolServerTool: () => false, toolS
 const { replyWithAgent } = await import('../replies');
 const { CodeSession } = await import('../../agent/session');
 const { setCodeSettings, DEFAULT_CODE_SETTINGS } = await import('../../codeSettings');
+const helperModel = await import('../../agent/helperModel');
 
 const reply = (patch: Partial<StepReply> = {}): StepReply => ({ content: '', toolCalls: [], finish: 'stop', charged: 2, balance: 90, ...patch });
 const call = (id: string, name: string, args: unknown = {}) => ({ id, name, arguments: JSON.stringify(args) });
@@ -106,5 +107,29 @@ describe('a reply with helpers', () => {
     expect(changed).toBe(1);
     expect(last).toMatchObject({ content: 'Fixed.', charged: 16 }); // eight requests at 2 credits
     expect(last.steps!.map(step => step.status)).toEqual(['done', 'done', 'done', 'done']);
+  });
+
+  it('runs the helpers that read on the model the person chose for them, and one that changes files on the chat’s', async () => {
+    const cheap = cloud('cheap');
+    vi.spyOn(helperModel, 'helperChoice').mockReturnValue(cheap);
+    const { last, asked } = await run(cloud('big'), (role, turn) => {
+      if (role === 'main') return turn === 1 ? reply({ toolCalls: [call('t1', 'task', { description: 'find', prompt: 'Where?' }), call('t2', 'task', { description: 'fix', prompt: 'Fix.', kind: 'change' })] }) : reply({ content: 'Done.' });
+      return reply({ content: 'report' });
+    });
+    expect(asked.map(one => [one.options.role ?? 'main', one.model])).toEqual([['main', 'big'], ['explore', 'cheap'], ['worker', 'big'], ['main', 'big']]);
+    expect(last.steps!.map(step => step.helper?.model)).toEqual(['cheap in Quo’s cloud', undefined]);
+    expect(last.steps![0].title).toBe('Helper done: find (0 steps, on cheap in Quo’s cloud)');
+  });
+
+  it('counts the tokens and the credits of helpers when the chat runs with the person’s own key', async () => {
+    vi.spyOn(helperModel, 'helperChoice').mockReturnValue(cloud('cheap'));
+    const provider = { id: 'openai', name: 'OpenAI', protocol: 'openai', baseUrl: 'https://api.openai.com/v1', usage: true };
+    const mine = { kind: 'own', provider, model: { id: 'mine', provider: 'openai', apiModel: 'mine', name: 'Mine', agent: true, contextTokens: 200_000 } } as unknown as ModelChoice;
+    const usage = { input: 1000, output: 100 };
+    const { last } = await run(mine, (role, turn) => {
+      if (role === 'main') return turn === 1 ? reply({ charged: 0, balance: null, usage, toolCalls: [call('t1', 'task', { description: 'find', prompt: 'Where?' }), call('t2', 'task', { description: 'fix', prompt: 'Fix.', kind: 'change' })] }) : reply({ charged: 0, balance: null, usage, content: 'Done.' });
+      return role === 'worker' ? reply({ charged: 0, balance: null, usage, content: 'report' }) : reply({ content: 'report', charged: 3, usage: { input: 9999, output: 9 } });
+    });
+    expect(last).toMatchObject({ usage: { input: 3000, output: 300 }, charged: 3 });
   });
 });

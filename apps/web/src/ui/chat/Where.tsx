@@ -28,7 +28,8 @@ export function replyFacts(message: Message): string[] {
   if (message.own) {
     // The exact model is in the name beside these facts (and its id in the tooltip), not repeated here.
     const tokens = message.usage ? `${formatTokens(message.usage.input + message.usage.output)} tokens` : '';
-    return [steps, tokens].filter(Boolean);
+    // Credits only when its helpers ran in Quo's cloud (Settings → Code: agent/helperModel.ts).
+    return [steps, tokens, message.charged ? plural(message.charged, 'credit') : ''].filter(Boolean);
   }
   if (message.cloud) return [steps, message.charged ? plural(message.charged, 'credit') : 'Free'].filter(Boolean);
   const speed = !steps && message.stats && message.stats.tokens > 1 ? `${message.stats.tokensPerSecond.toFixed(1)} tokens/s` : '';
