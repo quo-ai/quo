@@ -9,6 +9,21 @@ import type { CodeSession } from './session';
 
 export type PanelTab = 'files' | 'changes';
 
+/** How the person has laid the panel out. */
+export interface PanelLayout {
+  /** The side of the chat it is on. */
+  side: 'left' | 'right';
+  /** Its width in pixels. A window too narrow for it shows it narrower (styles/panel.css) and keeps this. */
+  width: number;
+  /** How much of the panel the list keeps while a file is open, in percent. */
+  list: number;
+}
+export const DEFAULT_LAYOUT: PanelLayout = { side: 'right', width: 392, list: 38 };
+/** The panel is never dragged narrower than this, nor so wide that the chat keeps less than CHAT_MIN (styles/panel.css has both). */
+export const PANEL_MIN = 260;
+export const CHAT_MIN = 400;
+export const LIST_RANGE = { min: 15, max: 80 };
+
 export interface PanelState {
   session: CodeSession | null;
   /** The agent is working: the panel keeps itself up to date. */
@@ -16,6 +31,7 @@ export interface PanelState {
   /** Goes up when files may have changed. */
   tick: number;
   open: boolean;
+  layout: PanelLayout;
   tab: PanelTab;
   /** The file being looked at, and the line to bring into view. */
   path: string | null;
@@ -33,7 +49,23 @@ const readOpen = () => {
   }
 };
 
-let state: PanelState = { session: null, busy: false, tick: 0, open: readOpen(), tab: 'files', path: null, line: null, known: new Map() };
+const LAYOUT_KEY = 'quo.filePanelLayout';
+/** The saved layout, with anything that makes no sense left at how the panel starts. */
+export function readLayout(): PanelLayout {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') as Partial<PanelLayout> | null;
+    const between = (value: unknown, min: number, max: number, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback);
+    return {
+      side: saved?.side === 'left' ? 'left' : 'right',
+      width: Math.round(between(saved?.width, PANEL_MIN, 4000, DEFAULT_LAYOUT.width)),
+      list: Math.round(between(saved?.list, LIST_RANGE.min, LIST_RANGE.max, DEFAULT_LAYOUT.list)),
+    };
+  } catch {
+    return DEFAULT_LAYOUT;
+  }
+}
+
+let state: PanelState = { session: null, busy: false, tick: 0, open: readOpen(), layout: readLayout(), tab: 'files', path: null, line: null, known: new Map() };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<PanelState>) => {
   state = { ...state, ...patch };
@@ -95,6 +127,16 @@ export const codePanel = {
   close() {
     remember(false);
     set({ open: false });
+  },
+  /** Moves or resizes the panel, from now on. */
+  setLayout(patch: Partial<PanelLayout>) {
+    const layout = { ...state.layout, ...patch };
+    try {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+    } catch {
+      // Private mode: it just won't be remembered.
+    }
+    set({ layout });
   },
   setTab(tab: PanelTab) {
     set({ tab });

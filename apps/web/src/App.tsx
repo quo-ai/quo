@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PanelLeftOpen, PanelRight, SquarePen, WifiOff } from 'lucide-react';
+import { PanelLeft, PanelLeftOpen, PanelRight, SquarePen, WifiOff } from 'lucide-react';
 import { codePanel, useCodePanel } from './agent/codePanel';
 import { FilePanel } from './ui/FilePanel';
 import { allLocalModels, getLocalModel, LOCAL_MODELS, type LocalModel } from './catalog';
@@ -379,7 +379,7 @@ export function App() {
 
   return (
     <>
-      <div className={`app${collapsed ? ' sidebar-collapsed' : ''}`}>
+      <div className={`app${collapsed ? ' sidebar-collapsed' : ''}${panel.layout.side === 'left' ? ' files-left' : ''}`}>
         <Sidebar
           conversations={conversations}
           currentId={currentId}
@@ -430,7 +430,7 @@ export function App() {
             <span className="spacer" />
             {hasProject && (
               <button type="button" className="icon-btn round press toolbar-files" onClick={() => codePanel.toggle()} aria-label="Project files" aria-pressed={panel.open} title={`Project files (${MOD_KEY}+Shift+E)`}>
-                <PanelRight size={18} />
+                {panel.layout.side === 'left' ? <PanelLeft size={18} /> : <PanelRight size={18} />}
               </button>
             )}
             {!online && <span className="net-pill glass" role="status"><WifiOff size={14} /> Offline</span>}
