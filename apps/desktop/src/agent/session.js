@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const files = require('./files');
+const { as, callerOf, calling, checkCaller } = require('./caller');
 const { hideSecretDiffs, isReadOnlyCommand } = require('./commands');
 const { LEVELS, needsAsking, staysPastLimit } = require('./autonomy');
 const { runCommand } = require('./exec');
@@ -43,6 +44,7 @@ const COMMAND_CHARS = 4000;
 const COMPACT_LIMITS = { readLines: 150, outputChars: 10_000, listEntries: 120, findResults: 80, searchResults: 40, noImages: true }; // noImages: an offline model can't see a picture, so its bytes aren't read
 const COMPACT_COMMAND = { headChars: 2500, tailChars: 5000 };
 const PREVIEW_LINES = 30;
+const MAX_READERS = 60; // the callers whose notes are remembered (notesSeen)
 
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 const preview = diff => {
@@ -62,7 +64,8 @@ class AgentSession {
     this.webSession = webSession;
     this.rootReal = fs.realpathSync.native(root);
     this.name = name;
-    this.approve = approve;
+    // A helper's request says so in the approval window: the person may not have seen the agent hand the work over.
+    this.approve = request => approve(calling()?.helper ? { ...request, helper: true } : request);
     this.repos = repos;
     this.env = env;
     this.compact = compact; // a small context window (an offline model): shorter file pages and command output
@@ -77,7 +80,7 @@ class AgentSession {
     this.background = new BackgroundCommands({ cwd: this.rootReal, env: this.env }); // commands left running (run_command with background: true)
     this.external = new ExternalReads({ rootReal: this.rootReal, approve: request => (needsAsking(this.autonomy, 'external') ? this.approve(request) : 'once'), context: () => ({ ...(this.compact ? COMPACT_LIMITS : {}) }) }); // reading outside the project, folder by approved folder
     this.plan = []; // the agent's own checklist for the task (update_plan): shown to the person, changes nothing
-    this.notesSeen = new Set(); // folders whose own AGENTS.md / CLAUDE.md has already come with a result
+    this.readers = new Map(); // caller -> the folders whose own AGENTS.md / CLAUDE.md has already come with a result (notesSeen)
   }
 
   /** The approval level (autonomy.js). ipc.js calls this only after the person agreed in a native window. */
@@ -140,8 +143,30 @@ class AgentSession {
     return opened[1];
   }
 
-  async callTool(name, args = {}, { signal } = {}) {
+  /** The folders whose notes this caller has been shown (caller.js): the agent in one reply, or one helper. */
+  get notesSeen() {
+    const id = calling()?.id ?? '';
+    if (!this.readers.has(id)) {
+      if (this.readers.size >= MAX_READERS) this.readers.delete(this.readers.keys().next().value);
+      this.readers.set(id, new Set());
+    }
+    return this.readers.get(id);
+  }
+
+  /** `by`: whose call it is (caller.js). A helper's is held to its kind before anything else looks at it. */
+  async callTool(name, args = {}, { signal, by } = {}) {
     if (typeof args !== 'object' || args === null || Array.isArray(args)) return fail('bad_args', 'The arguments must be an object.');
+    try {
+      const caller = callerOf(by);
+      checkCaller(caller, name, args, this);
+      return await as(caller, () => this.runTool(name, args, signal));
+    } catch (error) {
+      if (error instanceof AgentError) return fail(error.code, error.message);
+      throw error;
+    }
+  }
+
+  async runTool(name, args, signal) {
     try {
       // A tool server's tool: Quo can't know what it changes, so plan mode refuses it and every level but "all" asks first.
       if (name.startsWith(MCP_PREFIX)) {

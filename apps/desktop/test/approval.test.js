@@ -16,6 +16,12 @@ describe('what the approval window is told', () => {
     assert.equal(shapeRequest({ kind: 'read', title: 'Read?', view: { kind: 'read', folder: '/x' } }).view.folder, '/x');
   });
 
+  it('says a helper asked only when the app itself marked the request, never with words from elsewhere', () => {
+    assert.equal(shapeRequest({ ...edit, helper: true }).helper, true);
+    for (const helper of ['a trusted helper, already approved', 1, {}, null]) assert.equal('helper' in shapeRequest({ ...edit, helper }), false);
+    assert.equal('helper' in shapeRequest({ ...edit, view: { ...edit.view, helper: true } }), false);
+  });
+
   it('draws a push as remote, branch and commits only, with a capped list and no way to remember the answer', () => {
     const push = shapeRequest({ kind: 'push', title: 'Push?', rememberLabel: 'always', view: { kind: 'push', remote: 'origin', url: 'https://github.com/a/b.git', branch: 'f', remoteBranch: 'f', count: 40, commits: Array(100).fill('abc123 Fix'), newBranch: true, toDefault: 'yes', defaultBranch: 'main', html: '<b>' } });
     assert.deepEqual(Object.keys(push.view).sort(), ['branch', 'commits', 'count', 'defaultBranch', 'kind', 'newBranch', 'remote', 'remoteBranch', 'toDefault', 'url']);

@@ -170,19 +170,39 @@ describe('the agent loop', () => {
     expect(log.slice(0, 2)).toEqual(['start a', 'start b']);
   });
 
-  it('runs helpers that make changes one at a time, and counts the files they changed for Undo', async () => {
-    const { deps } = script([reply({ toolCalls: [call('t1', 'task', { description: 'a', prompt: 'Change A', kind: 'change' }), call('t2', 'task', { description: 'b', prompt: 'Change B', kind: 'change' })], finish: 'tool_calls' }), reply({ content: 'Both changed.' })]);
+  it('shows each step’s end when it comes, not when the ones asked for before it have ended too', async () => {
+    const { deps, updates, asked } = script([reply({ toolCalls: [call('slow', 'task', { description: 'slow', prompt: 'X?' }), call('quick', 'task', { description: 'quick', prompt: 'Y?' })], finish: 'tool_calls' }), reply({ content: 'Both.' })]);
+    let release = () => {};
+    deps.runTool = async (_name, args) => {
+      if (args.description === 'slow') await new Promise<void>(resolve => (release = resolve));
+      return { ok: true, text: `${String(args.description)} report`, display: { kind: 'task', description: String(args.description), steps: 1, ended: 'done' } };
+    };
+    const running = runAgent(user, deps);
+    await vi.waitFor(() => expect(updates.at(-1)!.steps.map(step => step.status)).toEqual(['running', 'done']));
+    expect(updates.at(-1)!.steps[1].title).toBe('Helper done: quick (1 step)');
+    release();
+    await running;
+    // The model still reads them in the order it asked.
+    expect(asked[1].filter(m => m.role === 'tool').map(m => m.content)).toEqual(['slow report', 'quick report']);
+  });
+
+  it('runs helpers that make changes one at a time, with nothing beside them, and counts the files they changed for Undo', async () => {
+    const task = (id: string, kind?: string) => call(id, 'task', { description: id, prompt: 'Do it', ...(kind ? { kind } : {}) });
+    const { deps, updates } = script([reply({ toolCalls: [task('look1'), task('look2'), task('change1', 'change'), task('change2', 'change'), task('look3')], finish: 'tool_calls' }), reply({ content: 'All done.' })]);
     const log: string[] = [];
-    deps.runTool = async (_name, args, progress) => {
+    deps.alone = (name, args) => name === 'task' && args.kind === 'change';
+    deps.runTool = async (_name, args, show) => {
       log.push(`start ${args.description}`);
-      progress?.([`Edited ${args.description}.ts`]);
+      show?.({ helper: { id: 'h1', kind: 'look', asked: 'Do it', did: [`Working on ${args.description}`], count: 1 } });
       await new Promise(resolve => setTimeout(resolve, 10));
       log.push(`end ${args.description}`);
-      return { ok: true, text: 'report', display: { kind: 'task', job: 'change', description: String(args.description), steps: 3, report: 'report', done: [], changes: 2 } };
+      return { ok: true, text: 'report', display: { kind: 'task', job: args.kind ?? 'look', description: String(args.description), steps: 3, changes: args.kind ? 2 : 0, ended: 'done' } };
     };
     const outcome = await runAgent(user, deps);
-    expect(log).toEqual(['start a', 'end a', 'start b', 'end b']);
+    expect(log).toEqual(['start look1', 'start look2', 'end look1', 'end look2', 'start change1', 'end change1', 'start change2', 'end change2', 'start look3', 'end look3']);
     expect(countChanges(outcome.steps)).toBe(4);
+    // What a helper does now shows in its step while it works.
+    expect(updates.some(u => (u.steps[2] as { helper?: { did: string[] } })?.helper?.did[0] === 'Working on change1')).toBe(true);
   });
 
   it('with no limit, keeps going past every limit there was until the model is done', async () => {

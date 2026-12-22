@@ -26,7 +26,7 @@ export function restoreCut(cut: Conversation, removed: Message[], now = Date.now
 
 /** Whether removed replies changed files in Code mode: those files stay as they are, and the person should hear so. */
 export const changedFiles = (removed: Message[]): boolean =>
-  removed.some(message => message.steps?.some(step => step.status === 'done' && step.detail?.kind === 'diff'));
+  removed.some(message => message.steps?.some(step => (step.status === 'done' && step.detail?.kind === 'diff') || step.changes));
 
 /** How many messages come after the one at `index` (what editing it would remove), not counting notes. */
 export const laterMessages = (messages: Message[], index: number): number => messages.slice(index + 1).filter(message => !message.summary).length;

@@ -32,7 +32,7 @@ describe('the person’s saved chats (search_chats, read_chat)', () => {
     await (await step(token, { agent: { tools: [...ALL_TOOLS, ...ARCHIVE], project: 'demo', role: 'explore' } })).text();
     await (await step(token, { agent: { tools: [...ALL_TOOLS, ...ARCHIVE], project: 'demo', role: 'worker' } })).text();
     await (await step(token, { agent: { tools: ARCHIVE, project: 'demo', role: 'summarize' } })).text();
-    expect(toolNames(requests[0])).toEqual(READ_TOOLS);
+    expect(toolNames(requests[0])).toEqual([...READ_TOOLS, 'run_command']);
     for (const request of requests) for (const name of ARCHIVE) expect(toolNames(request)).not.toContain(name);
   });
 });

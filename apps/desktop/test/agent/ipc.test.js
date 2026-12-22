@@ -47,6 +47,31 @@ function agentWith(names) {
 }
 
 describe('chats working in folders at the same time', () => {
+  it('holds a helper of the agent to its kind, however the page asks, and without asking the person', async t => {
+    // The person would say yes to anything: what a helper may not do must never come that far.
+    let asked = 0;
+    t.mock.method(electron.dialog, 'showMessageBox', async () => (asked++, { response: 0 }));
+    const { call, start } = agentWith(['app']);
+    const root = JSON.parse(fs.readFileSync(path.join(userData, 'code-projects.json'), 'utf8')).projects[0].path;
+    const page = windowPage(1);
+    const sessionId = (await start(page, 'app')).ok.sessionId;
+    const tool = async (name, args, by) => (await call('agent:tool', page, { sessionId, name, args, by })).ok;
+    const look = { id: 'r1:h1', helper: 'look' };
+    const write = ['write_file', { path: 'a.txt', content: 'x' }];
+    assert.equal((await tool('read_file', { path: 'README.md' }, look)).ok, true);
+    for (const [name, args] of [write, ['run_command', { command: 'touch a.txt' }], ['git_commit', { message: 'x', files: ['README.md'] }], ['web_search', { query: 'x' }]]) {
+      assert.equal((await tool(name, args, look)).ok, false, name);
+    }
+    assert.equal((await tool('read_file', { path: 'README.md' }, { id: 'r1:h2', helper: 'web' })).ok, false);
+    assert.equal((await tool(...write, { id: 'r1:h3', helper: 'admin' })).ok, false);
+    assert.equal(asked, 0);
+    assert.deepEqual(fs.readdirSync(root), ['README.md']);
+    // One that may change files asks like the agent does.
+    assert.equal((await tool(...write, { id: 'r1:h4', helper: 'change' })).ok, true);
+    assert.equal(asked, 1);
+    assert.deepEqual(fs.readdirSync(root).sort(), ['README.md', 'a.txt']);
+  });
+
   it('gives two chats in the same folder a session each, and starting the second leaves the first working', async () => {
     const { call, start } = agentWith(['app']);
     const page = windowPage(1);

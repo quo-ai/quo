@@ -1,6 +1,6 @@
 import { WEB_TOOLS } from '../../shared/agentTools';
 import { agentBridge, NativeError, unwrap, type Autonomy, type CodeProject, type CodeSessionInfo, type DesktopAgent, type FileChange, type FileView, type FolderListing, type UndoResult } from '../native';
-import type { ToolResult } from './types';
+import type { ToolCaller, ToolResult } from './types';
 
 /** The project a person last used, so turning Code mode on again needs no dialog. */
 const LAST_KEY = 'quo.codeProject';
@@ -145,11 +145,14 @@ export class CodeSession {
     return new CodeSession(bridge, info, project);
   }
 
-  /** Runs a tool. A failure comes back as a result the model can read, never as an exception. */
-  async run(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  /**
+   * Runs a tool. A failure comes back as a result the model can read, never as an exception. `by`: whose call it is, the
+   * agent's in one reply or a helper's (agent/subagent.ts), which the desktop app holds to what its kind may do.
+   */
+  async run(name: string, args: Record<string, unknown>, by?: ToolCaller): Promise<ToolResult> {
     if (this.closed) return { ok: false, text: this.takenAway ? 'The person took the folder away from this chat, so you can’t use its files now.' : 'This folder isn’t open in the chat any more.', display: { kind: 'error' } };
     try {
-      return unwrap(await this.bridge.tool(this.info.sessionId, name, args));
+      return unwrap(await this.bridge.tool(this.info.sessionId, name, args, by));
     } catch (error) {
       return { ok: false, text: error instanceof NativeError ? error.message : 'That didn’t work.', display: { kind: 'error' } };
     }

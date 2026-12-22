@@ -1,14 +1,13 @@
-import { AGENT_MAX_MESSAGES, ARCHIVE_TOOLS, ASK_TOOL, CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
-import { runAgent, countChanges, CONTEXT_CHARS } from '../agent/loop';
+import { ARCHIVE_TOOLS, ASK_TOOL, FREE_CODE_STEPS, HELPER_ROLE, READ_ONLY_TOOLS, WEB_TOOLS, chatPrompt, webSystemPrompt } from '../../shared/agentTools';
+import { runAgent, countChanges } from '../agent/loop';
 import { agentContextChars, askLocalAgentModel, prepareLocalAgent } from '../agent/local';
-import { AGENT_MAX_TOKENS, askOwnAgentModel } from '../agent/own';
+import { askOwnAgentModel } from '../agent/own';
 import { codeSettings } from '../codeSettings';
-import { askAgentModel } from '../agent/stream';
 import { MAX_REMOTE_IMAGES } from '../../shared/content';
 import type { ThinkChoice, ThinkLevel } from '../../shared/thinking';
 import { wireThinking } from './thinking';
 import { openProjectTool, type FolderOpener } from '../agent/folder';
-import { runSubagent, TASK_TOOL } from '../agent/subagent';
+import { Helpers, TASK_TOOL } from '../agent/subagent';
 import { runArchiveTool } from '../agent/archive';
 import { isToolServerTool, runToolServerTool, toolServersFor } from '../agent/toolServers';
 import type { CodeSession } from '../agent/session';
@@ -19,18 +18,16 @@ import { generateCloud, type CloudResult } from '../cloud/cloudEngine';
 import { localEngine } from '../engine/localEngine';
 import { listMemories, memoryPrompt } from '../memory/store';
 import { generateOwn } from '../providers/generate';
-import { CLAUDE_AGENT_MAX_MESSAGES, isClaudeAgent } from '../providers/claudeAgent';
-import { outputLimit, type OwnModel } from '../providers/ownModels';
 import { CLOUD_CONTEXT, type ModelChoice } from '../models';
 import { allowUserUrls, runWebTool } from '../web/run';
 import { buildContext } from './context';
 import { agentHistory } from '../agent/history';
 import { ask as askPerson } from '../agent/questions';
-import { withDetails } from '../providers/details';
 import { loopTakesFiles } from '../agent/route';
-import { forModel, takesToolImages } from '../agent/toolImages';
+import { forModel } from '../agent/toolImages';
+import { agentRoute, contextChars, isLight, type AgentRoute, type AgentScene } from './agentRoute';
 import { noteWebChange } from './webChange';
-import { environmentFor, noteFor } from './environment';
+import { noteFor } from './environment';
 import type { Message } from './types';
 import { SearchSteps } from './searchSteps';
 
@@ -85,14 +82,6 @@ export function progress(update: ReplyTarget["update"], now: () => number = Date
   };
 }
 
-/** How much of a conversation to send a model: about 70% of its window, in characters, at most CONTEXT_CHARS (helpers, web chats, and Code mode when the window isn't known). */
-const contextChars = (model: OwnModel): number => Math.min(CONTEXT_CHARS, Math.round((model.contextTokens ?? 128_000) * 3 * 0.7));
-/**
- * A model's window as Code mode may fill it: less the part of its reply that the loop's own reserve doesn't cover, where
- * the provider is asked for a long reply (Anthropic counts the reply it may write against the window).
- */
-const windowTokens = (model: OwnModel): number | undefined => (model.contextTokens ? model.contextTokens - Math.max(0, outputLimit(model, AGENT_MAX_TOKENS) - 8_000) : undefined);
-
 /** Code mode: the model works on the project with the desktop app's tools until it has nothing left to do. Returns how many files it changed. */
 export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoice, code: CodeSession | null, signal: AbortSignal, { prior, update, setStatus, onContext, chatId, thinking, steer }: ReplyTarget, folder?: (FolderOpener & { web?: boolean; webSessionId?: string })): Promise<number> {
   // Without a folder yet the model has one tool, open_project, and decides from the message whether it needs it; once a
@@ -109,9 +98,8 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
     await prepareLocalAgent(choice.model);
   }
   setStatus('generating');
-  const { useNotes, maxSteps } = codeSettings();
-  // The free model's Code mode is small on purpose (few steps, a short conversation, no helpers or summaries).
-  const light = choice.kind === 'cloud' && choice.model.free && !choice.model.agent;
+  const { useNotes, maxSteps, autoReadOnly } = codeSettings();
+  const light = isLight(choice);
   // Helpers (the task tool) are for models with room to spare: not offline ones, whose window is small, nor the free one.
   // The question tool goes with them (agent/questions.ts), and needs the chat it is asked in.
   // The person's saved chats (agent/archive.ts) go to every model, folder or not; they run here in the page.
@@ -122,55 +110,63 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
   // What the person attached goes too: documents as text, and images to the models that take them here (agent/history.ts).
   const conversation: AgentMessage[] = noteWebChange(agentHistory(prior, loopTakesFiles(choice)), chatId, toolsNow().includes('web_search'));
   const platform = session?.info.platform ?? (typeof window !== 'undefined' ? window.quoDesktop?.platform : undefined) ?? 'linux';
-  // Each request carries a fresh environment note (the clock moves, plan mode can be switched) for the models the app prompts;
-  // Quo's own cloud models get the same from the server.
-  const options = (onText: (text: string, reasoning?: string) => void, extra: { tools?: string[]; role?: 'explore' | 'worker' | 'summarize' } = {}) => {
-    const tools = toolsNow();
-    return {
-      tools,
-      project: session?.project.name ?? '',
-      platform,
-      instructions: session && useNotes ? session.info.instructions : null,
-      signal,
-      onText,
-      ...(extra.role === 'summarize' ? {} : { environment: environmentFor(choice) }),
-      ...(extra.role ? {} : { toolServers }),
-      ...(thinking ? { effort: thinking } : {}),
-      ...extra,
-    };
+  const scene = (): AgentScene => ({
+    tools: toolsNow(),
+    project: session?.project.name ?? '',
+    platform,
+    instructions: session && useNotes ? session.info.instructions : null,
+    toolServers,
+    helpers: { web: Boolean(session?.tools.includes('web_search')) },
+  });
+  const route = await agentRoute(choice, scene, thinking);
+  // What helpers and summaries took, on top of the agent's own requests: tokens for the person's own keys, credits for
+  // Quo's cloud. A balance only goes down as it works.
+  const extra = { charged: 0, balance: null as number | null, input: 0, output: 0 };
+  const lower = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.min(a, b));
+  const count = (model: ModelChoice, { charged, balance, usage }: StepReply) => {
+    extra.charged += charged;
+    extra.balance = lower(extra.balance, balance);
+    if (model.kind !== 'own' || !usage) return;
+    extra.input += usage.input;
+    extra.output += usage.output;
   };
-  const ask = (extra: { tools?: string[]; role?: 'explore' | 'worker' | 'summarize' } = {}): ((messages: AgentMessage[], onText: (text: string, reasoning?: string) => void) => Promise<StepReply>) =>
-    choice.kind === 'own'
-      ? (messages, onText) => askOwnAgentModel(choice.provider, choice.model, messages, options(onText, extra))
-      : choice.kind === 'local'
-        ? (messages, onText) => askLocalAgentModel(choice.model, messages, options(onText, extra))
-        : (messages, onText) => askAgentModel(choice.model.id, messages, options(onText, extra));
-  // A model saved before Quo read its provider's list learns its window first (providers/details.ts).
-  const own = choice.kind === 'own' ? await withDetails(choice.provider, choice.model) : null;
-  const windowChars = light ? FREE_CODE_CHARS * 0.85 : own ? contextChars(own) : choice.kind === 'local' ? agentContextChars((localEngine as { contextSize?: number | null }).contextSize ?? undefined) : undefined;
-  let helperCost = 0;
-  const seesPictures = takesToolImages(choice);
+  const summarizeOn = ({ choice: model, ask }: AgentRoute) => async (transcript: string, own = signal) => {
+    const answer = await ask({ role: 'summarize', tools: [] }, own)([{ role: 'user', content: transcript }], () => {});
+    count(model, answer);
+    return answer.content;
+  };
+  // Who the desktop app is told a call is from: this reply, or one of its helpers.
+  const replyId = crypto.randomUUID();
+  const helpers = new Helpers(kind => {
+    const { choice: model, ask, window, seesPictures } = route;
+    return {
+      signal,
+      ...window,
+      // Helpers keep the person's step limit ("No limit" is none for them too).
+      maxSteps: maxSteps || Infinity,
+      summarize: summarizeOn(route),
+      ask: (tools, own) => ask({ role: HELPER_ROLE[kind], tools }, own),
+      // A looking helper reads the git history with commands Quo recognises as read-only: not where every command asks, nor
+      // on Windows, where none is recognised (desktop agent/commands.js).
+      tools: !session ? [] : kind === 'look' && (!autoReadOnly || platform === 'win32') ? READ_ONLY_TOOLS : session.tools,
+      // Through this session, so its edits and commands are approved as the agent's are; the desktop app is told whose call
+      // it is and holds it to the helper's kind.
+      runTool: async (helper, name, args) => forModel(await session!.run(name, args, { id: `${replyId}:${helper.id}`, helper: helper.kind }), seesPictures),
+      stopTools: () => session?.stop(),
+      onAnswer: answer => count(model, answer),
+    };
+  });
   const outcome = await runAgent(conversation, {
     signal,
     // No limit (0) runs until the model is done; the free model keeps its own small one (the server holds to it too).
     maxSteps: light ? Math.min(maxSteps || FREE_CODE_STEPS, FREE_CODE_STEPS) : maxSteps || Infinity,
-    askModel: ask(),
+    askModel: route.ask(null, signal),
     // A long session is written up by the model rather than forgotten. Not for offline models: a small one writes a poor report.
-    ...(choice.kind === 'local' || light
-      ? {}
-      : {
-          summarize: async (transcript: string) => {
-            const reply = await ask({ tools: [], role: 'summarize' })([{ role: 'user', content: transcript }], () => {});
-            helperCost += reply.charged;
-            return reply.content;
-          },
-        }),
-    ...(windowChars ? { contextChars: windowChars } : {}),
+    ...(choice.kind === 'local' || light ? {} : { summarize: transcript => summarizeOn(route)(transcript) }),
     // A model whose window is known (the person's own key, Claude Agent) works until it is nearly full, as the provider counts it.
-    ...(own && windowTokens(own) ? { contextTokens: windowTokens(own) } : {}),
-    // Quo's server and the desktop app's Claude Agent take so many messages a request; the work is written up before then.
-    ...(choice.kind === 'cloud' ? { maxMessages: AGENT_MAX_MESSAGES } : choice.kind === 'own' && isClaudeAgent(choice.provider) ? { maxMessages: CLAUDE_AGENT_MAX_MESSAGES } : {}),
-    runTool: async (name, args, progress) => {
+    ...route.window,
+    alone: (name, args) => name === TASK_TOOL && helpers.alone(args),
+    runTool: async (name, args, show) => {
       if (name === FOLDER_TOOL) {
         if (!folder) return { ok: false, text: 'A folder can’t be opened here.', display: { kind: 'error' } };
         const opened = await openProjectTool(args, session, folder);
@@ -183,23 +179,22 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
       // A tool server's tool: through the Code session's approvals, or the chat's own (asked about in the same window).
       if (isToolServerTool(name)) return session ? session.run(name, args) : runToolServerTool(chatId ?? 'chat', name, args, signal);
       if (!session) return { ok: false, text: 'No folder is open yet. Call open_project first if the request needs the person’s files.', display: { kind: 'error' } };
-      const active = session;
-      // A question for the person: answered in the page, by them alone. Only offered above, so only asked from there.
-      if (name === ASK_TOOL) return chatId && toolsNow().includes(ASK_TOOL) ? askPerson(chatId, args, signal) : { ok: false, text: 'There’s no tool called ask_user.', display: { kind: 'error' } };
+      // A question for the person (answered in the page, by them alone) and helpers: only where they were offered.
+      if ((name === ASK_TOOL || name === TASK_TOOL) && !toolsNow().includes(name)) return { ok: false, text: `There’s no tool called ${name}.`, display: { kind: 'error' } };
+      if (name === ASK_TOOL) return askPerson(chatId!, args, signal);
+      if (name === TASK_TOOL) return helpers.run(args, show);
       // A picture read_file looked at goes on only to a model that can see it (agent/toolImages.ts).
-      if (name !== TASK_TOOL) return forModel(await active.run(name, args), seesPictures);
-      // A helper (agent/subagent.ts): one that looks reads only; one that makes a change has the session's editing tools
-      // (none in plan mode), through this session, so its edits and commands are approved as the agent's are.
-      const change = args.kind === 'change';
-      const tools = change ? CHANGE_HELPER_TOOLS.filter(tool => active.tools.includes(tool)) : READ_ONLY_TOOLS;
-      // Helpers keep the person's step limit ("No limit" is none for them too) and the model's window.
-      return runSubagent(args, { askModel: ask({ tools, role: change ? 'worker' : 'explore' }), tools, runTool: async (tool, toolArgs) => forModel(await active.run(tool, toolArgs), seesPictures), signal, contextChars: windowChars, ...(own && windowTokens(own) ? { contextTokens: windowTokens(own) } : {}), maxSteps: maxSteps || Infinity, onCost: charged => (helperCost += charged), onProgress: progress });
+      return forModel(await session.run(name, args, { id: replyId }), route.seesPictures);
     },
     onUpdate: progress(update),
     onContext,
     ...(steer ? { steer } : {}),
   });
-  if (choice.kind === 'cloud') applyUsage({ balance: outcome.balance, freeRemaining: null });
+  // What this reply cost with its helpers: credits (also when only its helpers ran in Quo's cloud) and, with the person's own key, tokens.
+  const charged = Math.round((outcome.charged + extra.charged) * 100) / 100;
+  const balance = lower(outcome.balance, extra.balance);
+  if (choice.kind === 'cloud' || balance !== null) applyUsage({ balance, freeRemaining: null });
+  const usage = outcome.usage || extra.input ? { input: (outcome.usage?.input ?? 0) + extra.input, output: (outcome.usage?.output ?? 0) + extra.output } : undefined;
   // The person's own step limit, not the free model's fixed one, is theirs to raise.
   const note = outcome.ended === 'steps' && !light ? `${outcome.note} You can raise the limit in Settings → Code mode.` : outcome.note;
   update({
@@ -210,7 +205,8 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
     sources: outcome.sources.length ? outcome.sources : undefined,
     stopped: outcome.stopped || undefined,
     cut: outcome.cut || undefined,
-    ...(choice.kind === 'cloud' ? { charged: Math.round((outcome.charged + helperCost) * 100) / 100 } : choice.kind === 'own' ? { usage: outcome.usage ?? undefined, served: outcome.model } : {}),
+    ...(choice.kind === 'cloud' || charged ? { charged } : {}),
+    ...(choice.kind === 'own' ? { usage, served: outcome.model } : {}),
   }, true);
   return countChanges(outcome.steps);
 }

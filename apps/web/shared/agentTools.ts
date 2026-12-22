@@ -297,9 +297,74 @@ export const READ_ONLY_TOOLS = ['list_directory', 'read_file', 'find_files', 'se
  */
 export const CHANGE_HELPER_TOOLS = [...READ_ONLY_TOOLS, 'edit_file', 'write_file', 'run_command', 'command_output', 'stop_command'];
 
-/** The tools this app build says it has, in the shape the model API takes. At least the reading tools must be there. */
-export function toolDefinitions(names: string[]) {
-  return AGENT_TOOLS.filter(tool => names.includes(tool.name)).map(tool => ({ type: 'function' as const, function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
+/**
+ * The kinds of helper (the task tool, src/agent/subagent.ts) and the most each may ever use. Whoever hands tools to one
+ * holds to this list: the page, the server, and the desktop app for each call (HELPER_TOOLS in its agent/caller.js,
+ * which a test compares with this one).
+ *   look: reads the project. Its run_command takes only commands the desktop app recognises as read-only (git log, git
+ *     diff, git blame…) and refuses the rest without asking anyone, so no approval can widen what it does.
+ *   change: makes one change, approved as the agent's own are.
+ *   web: searches the web and reads pages, and has nothing of the project: text on a page can't make it read or send a file.
+ */
+export type HelperKind = 'look' | 'change' | 'web';
+export const HELPER_TOOLS: Record<HelperKind, string[]> = {
+  look: [...READ_ONLY_TOOLS, 'run_command'],
+  change: CHANGE_HELPER_TOOLS,
+  web: WEB_TOOLS,
+};
+
+/** Which prompt and tools a request for a helper gets, in the words of the API: `role` in /api/chat (server/chat.ts). */
+export const HELPER_ROLE = { look: 'explore', change: 'worker', web: 'research' } as const;
+
+/** What an app from 1.9.7 on says about its helpers: they answer follow-ups, and may search the web (when search is on). */
+export interface HelperFeatures {
+  web: boolean;
+}
+
+/** The task tool for an app whose helpers answer follow-ups. Only the kinds this session can have are named. */
+function helperTool(names: string[], features: HelperFeatures): AgentTool {
+  const change = names.includes('edit_file');
+  const web = features.web && names.includes('web_search');
+  return {
+    name: 'task',
+    description: [
+      'Give one job to a helper: it works on its own, with a context of its own, and reports back. Use it for a job that needs many reads or much output when you need only the result. Do not use it for a quick lookup or a small change.',
+      `kind "look" (the default): it reads the project${names.includes('run_command') ? ' and its git history' : ''} and changes nothing.`,
+      ...(change ? ['kind "change": it makes one self-contained change. The user approves each edit and command, as for you. It cannot commit or push. One runs at a time.'] : []),
+      ...(web ? ['kind "web": it searches the web and reads pages. It sees nothing of the project. Never put secrets or private details in its job.'] : []),
+      `For separate questions, call task once for each in the same step: ${web ? 'look and web helpers' : 'look helpers'} run at the same time.`,
+      'A helper sees none of this conversation, so its job must say everything it needs. Do not do the same work yourself.',
+      'Its report starts with its id (h1, h2). To ask that helper more, or to have it correct its work, call task with helper set to the id: it remembers what it did.',
+    ].join('\n'),
+    parameters: {
+      type: 'object',
+      properties: {
+        description: { type: 'string', description: 'What it is for, in a few words. The user sees it.' },
+        prompt: { type: 'string', description: 'The whole job: the goal, what you already know or ruled out, where to look, what to report, and how thorough to be. For an earlier helper: only what is new.' },
+        kind: { type: 'string', enum: ['look', ...(change ? ['change'] : []), ...(web ? ['web'] : [])], description: 'What kind of helper. Leave it out with helper.' },
+        helper: { type: 'string', description: 'The id of an earlier helper (such as "h1"), to go on with that one. Leave it out for a new helper.' },
+      },
+      required: ['description', 'prompt'],
+    },
+  };
+}
+
+/** run_command as a helper that looks has it. */
+const LOOK_COMMAND: AgentTool = {
+  name: 'run_command',
+  description: 'Run a git command that only reads: git log, git show, git diff, git blame, git status, git ls-files, git describe or git rev-parse. Write it plainly: no quotes, pipes, redirects or other programs. Anything else is refused.',
+  parameters: { type: 'object', properties: { command: { type: 'string', description: 'The command, such as "git log --oneline -20 -- src/app.ts".' } }, required: ['command'] },
+};
+
+/**
+ * The tools this app build says it has, in the shape the model API takes. At least the reading tools must be there.
+ * `helpers`: what the app says its helpers can do; an older app says nothing and gets the task tool it knows. `look`: for
+ * a helper that looks.
+ */
+export function toolDefinitions(names: string[], { helpers = null, look = false }: { helpers?: HelperFeatures | null; look?: boolean } = {}) {
+  return AGENT_TOOLS.filter(tool => names.includes(tool.name))
+    .map(tool => (tool.name === 'task' && helpers ? helperTool(names, helpers) : tool.name === 'run_command' && look ? LOOK_COMMAND : tool))
+    .map(tool => ({ type: 'function' as const, function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
 }
 
 /**
@@ -366,4 +431,4 @@ export function parseNotes(input: unknown): ProjectNotes | null {
 }
 
 // The prompts themselves live in prompts.ts; these names stay importable from here.
-export { agentSystemPrompt, isFolderless, webSystemPrompt, chatPrompt } from './prompts.js';
+export { agentSystemPrompt, isFolderless, webSystemPrompt, chatPrompt, type AgentRole } from './prompts.js';

@@ -9,9 +9,9 @@ import { FREE_BUDGET_MESSAGE, freeBudgetReached, freeRemaining, refundFreeMessag
 import { HttpError, readJson } from './http.js';
 import { freeSubject, identify } from './identity.js';
 import { defaultLevel, isLevel, levelFromLegacy, reasoningParam, type ThinkLevel } from '../shared/thinking.js';
-import { AGENT_MAX_MESSAGES, ARCHIVE_TOOLS, CHANGE_HELPER_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, isFolderless, WEB_TOOLS } from '../shared/agentTools.js';
+import { AGENT_MAX_MESSAGES, ARCHIVE_TOOLS, FREE_CODE_CHARS, FREE_CODE_STEPS, HELPER_ROLE, HELPER_TOOLS, isFolderless, WEB_TOOLS, type HelperKind } from '../shared/agentTools.js';
 import { validOffset, type Environment } from '../shared/environment.js';
-import { agentSystemPrompt, AGENT_TOOL_NAMES, parseNotes, READ_ONLY_TOOLS, toolDefinitions, toolServerDefinitions, toolServerTools, type Platform } from '../shared/agentTools.js';
+import { agentSystemPrompt, AGENT_TOOL_NAMES, parseNotes, READ_ONLY_TOOLS, toolDefinitions, toolServerDefinitions, toolServerTools, type AgentRole, type Platform } from '../shared/agentTools.js';
 import { streamChat, UpstreamError, type ChatMessage, type ToolCall } from './openrouter.js';
 import { IMAGE_DATA_URL, IMAGE_TOKENS, imagesOf, MAX_IMAGE_CHARS, MAX_REMOTE_IMAGES, textOfContent, type ContentPart } from '../shared/content.js';
 import { FREE_SEARCHES_PER_REPLY, PAID_SEARCHES_PER_REPLY, SEARCH_FEE_USD, SEARCH_INPUT_TOKENS } from './webSearch.js';
@@ -53,7 +53,7 @@ interface ChatRequest {
   /** A level (off, quick, auto, deep), or, from an older app, true or false. */
   thinking?: unknown;
   web?: boolean;
-  agent?: { tools?: unknown; project?: unknown; platform?: unknown; instructions?: unknown; role?: unknown; environment?: unknown; toolServers?: unknown };
+  agent?: { tools?: unknown; project?: unknown; platform?: unknown; instructions?: unknown; role?: unknown; environment?: unknown; toolServers?: unknown; helpers?: unknown };
 }
 
 const MAX_AGENT_CHARS = 1_200_000;
@@ -328,28 +328,37 @@ function replyStart(history: ChatMessage[]): number {
   return at;
 }
 
+/** Who a Code mode request is for: the agent (anything not listed here), a helper of one kind, or the summariser. */
+const ROLES: AgentRole[] = ['explore', 'worker', 'research', 'summarize'];
+const helperTools = (role: AgentRole) => HELPER_TOOLS[(Object.keys(HELPER_ROLE) as HelperKind[]).find(kind => HELPER_ROLE[kind] === role)!];
+
 /** Code mode's setup, checked: an agent-capable paid model, and a known set of tools. */
 function parseAgent(input: NonNullable<ChatRequest['agent']>, model: NonNullable<ReturnType<typeof getCloudModel>>, free: boolean) {
   // The free model gets a small, capped Code mode; every other model needs to be one that can really work with tools.
   const light = free && Boolean(model.agentLight);
   if (!light && (!model.agent || free)) throw new HttpError(400, 'agent_unsupported', 'This model can’t be used for Code mode. Choose one of the frontier models.');
-  if (light && (input.role === 'explore' || input.role === 'worker' || input.role === 'summarize')) throw new HttpError(400, 'agent_unsupported', 'Helpers and summaries come with the stronger models.');
+  const role = ROLES.find(known => known === input.role) ?? 'main';
+  if (light && role !== 'main') throw new HttpError(400, 'agent_unsupported', 'Helpers and summaries come with the stronger models.');
   const requested = Array.isArray(input.tools) ? input.tools.filter((name): name is string => typeof name === 'string') : [];
-  // A helper that looks (role "explore") only ever gets the reading tools, whatever the app asks for: it cannot be handed more.
-  // One that makes a change (role "worker") gets at most CHANGE_HELPER_TOOLS, of those the app asks for (plan mode asks
-  // for fewer): never task, commits, pushes, the web or tool servers. The summariser (role "summarize") gets no tools.
-  const role = input.role === 'explore' ? 'explore' : input.role === 'worker' ? 'worker' : input.role === 'summarize' ? 'summarize' : 'main';
-  const wanted = role === 'summarize' ? [] : role === 'explore' ? [...READ_ONLY_TOOLS] : role === 'worker' ? CHANGE_HELPER_TOOLS.filter(name => requested.includes(name) || READ_ONLY_TOOLS.includes(name)) : AGENT_TOOL_NAMES.filter(name => requested.includes(name) && !(light && name === 'task'));
+  // A helper gets at most its kind's tools (HELPER_TOOLS), whatever the app asks for: one that looks (role "explore") the
+  // reading tools and, when the app asks, run_command for commands that only read (the desktop app refuses any other); one
+  // that makes a change (role "worker") no more than the app asks for (plan mode asks for fewer); one that searches the web
+  // (role "research") only that. Never task, commits, pushes, saved chats or tool servers. The summariser gets no tools.
+  const wanted = role === 'summarize' ? []
+    : role === 'main' ? AGENT_TOOL_NAMES.filter(name => requested.includes(name) && !(light && name === 'task'))
+      : helperTools(role).filter(name => requested.includes(name) || READ_ONLY_TOOLS.includes(name));
   // A chat with no folder yet (the model can ask for one with open_project) has that tool and nothing else.
   const folderless = role === 'main' && isFolderless(wanted);
   // The person's saved chats (search_chats, read_chat) go with it too: they are read in the app, never by the server.
   const names = folderless ? ['open_project', ...WEB_TOOLS.filter(name => wanted.includes(name)), ...ARCHIVE_TOOLS.filter(name => wanted.includes(name))] : wanted;
-  if (role !== 'summarize' && !folderless && !READ_ONLY_TOOLS.every(name => names.includes(name))) throw new HttpError(400, 'bad_tools', 'Code mode needs at least the tools that read files.');
+  if (role === 'research' ? !names.length : role !== 'summarize' && !folderless && !READ_ONLY_TOOLS.every(name => names.includes(name))) throw new HttpError(400, 'bad_tools', role === 'research' ? 'A web helper needs web search.' : 'Code mode needs at least the tools that read files.');
   const platform: Platform = input.platform === 'win32' || input.platform === 'darwin' ? input.platform : 'linux';
   const project = (typeof input.project === 'string' ? input.project : '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 60) || 'project';
   // Tools from tool servers the person added in the desktop app (checked, beside Quo's own): never for helpers or summaries.
   const servers = role === 'main' && !light ? toolServerTools(input.toolServers) : [];
-  const tools = [...toolDefinitions(names), ...toolServerDefinitions(servers)];
+  // An app from 1.9.7 on says what its helpers can do; an older one gets the task tool it knows (shared/agentTools.ts).
+  const helpers = role === 'main' && input.helpers && typeof input.helpers === 'object' ? { web: (input.helpers as { web?: unknown }).web === true } : null;
+  const tools = [...toolDefinitions(names, { helpers, look: role === 'explore' }), ...toolServerDefinitions(servers)];
   const env = role === 'summarize' ? null : serverEnvironment(input.environment, model);
   return { role, light, folderless, tools, toolChars: JSON.stringify(tools).length, prompt: agentSystemPrompt(project, platform, names, parseNotes(input.instructions), 'cloud', role, env) };
 }

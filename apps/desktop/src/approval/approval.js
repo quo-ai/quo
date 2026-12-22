@@ -141,6 +141,7 @@ function show(request) {
   const titles = el('div', 'titles');
   titles.appendChild(el('h1', '', request.title)).id = 'title';
   if (request.project) titles.appendChild(el('p', 'sub', `In the project ${request.project}`));
+  if (request.helper) titles.appendChild(el('p', 'sub', 'Asked by a helper of the agent'));
   head.appendChild(titles);
   card.appendChild(head);
   const box = body(request);

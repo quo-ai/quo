@@ -1,4 +1,33 @@
+import type { HelperKind } from '../../shared/agentTools';
 import { IMAGE_TOKENS } from '../../shared/content';
+
+/** A helper's work as the chat shows it, in the step of the task tool that started it (agent/subagent.ts). */
+export interface HelperView {
+  /** "h1": what the agent calls it. */
+  id: string;
+  kind: HelperKind;
+  /** The job as the agent wrote it, so the person can see what was handed over. */
+  asked: string;
+  /** What it did, a line each (the newest, when there are many), and how many steps it took in all. */
+  did: string[];
+  count: number;
+  report?: string;
+  /** Why it stopped before it was done, when its requests failed. */
+  failure?: string;
+  /** The model it ran on and where, when that isn't the chat's: "Gemini Helium in Quo’s cloud". */
+  model?: string;
+  seconds?: number;
+  /** While it runs: what stops this helper alone (stopHelper). */
+  run?: string;
+  /** Not started yet: as many helpers as may run at once are running (HELPERS_AT_ONCE). */
+  waiting?: true;
+}
+
+/** Whose call a tool call is (desktop agent/caller.js): the agent in one reply, or a helper, which the app then holds to its kind. */
+export interface ToolCaller {
+  id: string;
+  helper?: HelperKind;
+}
 
 /** One thing the coding agent did (or is doing) during a reply, as the chat shows it. */
 export interface AgentStep {
@@ -15,6 +44,8 @@ export interface AgentStep {
   detail?: { kind: 'diff' | 'output' | 'plan' | 'note'; body: string };
   /** Files a helper changed (the task tool, kind "change"), so Undo takes them back with the rest of the reply. */
   changes?: number;
+  /** A helper's work (the task tool). */
+  helper?: HelperView;
   /** When it started (ms), so its clock counts from then, however often the chat is drawn again. */
   startedAt?: number;
 }

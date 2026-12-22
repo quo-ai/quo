@@ -2,7 +2,7 @@ import { apiFetch, ApiError, connectionCut } from '../cloud/api';
 import { readEvents } from '../cloud/sse';
 import { tokensOf } from '../cloud/cloudEngine';
 import { deviceInfo } from '../chat/environment';
-import type { ToolServerTool } from '../../shared/agentTools';
+import type { AgentRole, HelperFeatures, ToolServerTool } from '../../shared/agentTools';
 import type { AgentMessage, StepReply } from './types';
 
 /**
@@ -13,10 +13,10 @@ import type { AgentMessage, StepReply } from './types';
 export async function askAgentModel(
   modelId: string,
   messages: AgentMessage[],
-  options: { tools: string[]; project: string; platform: string; instructions?: { file: string; text: string } | null; signal: AbortSignal; onText: (text: string, reasoning?: string) => void; /** A helper started by the task tool: read-only, with its own prompt. */ role?: 'explore' | 'worker' | 'summarize'; /** From tool servers the person added (desktop). */ toolServers?: ToolServerTool[] },
+  options: { tools: string[]; project: string; platform: string; instructions?: { file: string; text: string } | null; signal: AbortSignal; onText: (text: string, reasoning?: string) => void; /** A helper started by the task tool, or the summariser: its own prompt, and only its own tools. */ role?: AgentRole; /** What this app's helpers can do, for the task tool's description. */ helpers?: HelperFeatures; /** From tool servers the person added (desktop). */ toolServers?: ToolServerTool[] },
 ): Promise<StepReply> {
   const response = await apiFetch('chat', {
-    body: { model: modelId, messages, agent: { tools: options.tools, project: options.project, platform: options.platform, environment: deviceInfo(), ...(options.role ? { role: options.role } : {}), ...(options.instructions ? { instructions: options.instructions } : {}), ...(options.toolServers?.length && !options.role ? { toolServers: options.toolServers } : {}) } },
+    body: { model: modelId, messages, agent: { tools: options.tools, project: options.project, platform: options.platform, environment: deviceInfo(), ...(options.role ? { role: options.role } : {}), ...(options.helpers && !options.role ? { helpers: options.helpers } : {}), ...(options.instructions ? { instructions: options.instructions } : {}), ...(options.toolServers?.length && !options.role ? { toolServers: options.toolServers } : {}) } },
     signal: options.signal,
   });
   const reply: StepReply = { content: '', reasoning: '', toolCalls: [], finish: null, charged: 0, balance: null };

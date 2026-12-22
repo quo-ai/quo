@@ -1,8 +1,9 @@
-import { AlertCircle, Ban, Brain, ChevronRight, FilePlus, FileText, Folder, Globe, Link2, Pencil, Search, Square, Terminal, Download, Check, Circle } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { AlertCircle, Ban, Bot, Brain, ChevronRight, FilePlus, FileText, Folder, Globe, Link2, Pencil, Search, Square, Terminal, Download, Check, Circle } from 'lucide-react';
 import { planFromText } from '../agent/plan';
 import type { AgentStep } from '../agent/types';
 import { formatElapsed, useElapsed } from './elapsed';
+import { Fold } from './Fold';
+import { HelperNow, HelperWork } from './HelperStep';
 import { Markdown } from './Markdown';
 
 const ICONS: Record<string, typeof FileText> = {
@@ -20,6 +21,7 @@ const ICONS: Record<string, typeof FileText> = {
   open_repo: Download,
   web_search: Globe,
   fetch_url: Link2,
+  task: Bot,
 };
 
 function StepIcon({ step }: { step: AgentStep }) {
@@ -29,21 +31,6 @@ function StepIcon({ step }: { step: AgentStep }) {
   if (step.status === 'stopped') return <Square size={12} />;
   const Icon = ICONS[step.tool] ?? Check;
   return <Icon size={14} />;
-}
-
-/**
- * A step's fold: what is inside is built only once it is opened. Closed steps used to build every line of their diffs and
- * outputs, so opening a long Code mode chat built hundreds of thousands of elements nobody looked at (measured: an
- * 11 MB chat, 347,000 elements and 7 seconds).
- */
-function Fold({ className, initiallyOpen = false, summary, children }: { className?: string; initiallyOpen?: boolean; summary: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(initiallyOpen);
-  return (
-    <details className={className} open={initiallyOpen || undefined} onToggle={event => setOpen(event.currentTarget.open)}>
-      {summary}
-      {open && children}
-    </details>
-  );
 }
 
 /** A diff with the added and removed lines coloured, command output as terminal text; anything else is plain. */
@@ -111,17 +98,20 @@ function Thought({ text }: { text: string }) {
 function Row({ step: given, live, openByDefault = false }: { step: AgentStep; live: boolean; openByDefault?: boolean }) {
   // A step only runs while its reply does: once the reply is over (stopped, failed, the app restarted), it shows as stopped.
   const step = !live && given.status === 'running' ? { ...given, status: 'stopped' as const } : given;
-  const elapsed = useElapsed(step.status === 'running', 4, step.startedAt);
+  const running = step.status === 'running';
+  const elapsed = useElapsed(running, 4, step.startedAt);
   const clock = elapsed !== null && <span className="step-time" aria-label={`${formatElapsed(elapsed)} so far`}>{formatElapsed(elapsed)}</span>;
+  const inside = step.helper ? <HelperWork helper={step.helper} running={running} /> : step.detail ? <Detail detail={step.detail} /> : null;
   return (
     <li className={`step ${step.status}`}>
-      {step.detail ? (
+      {inside ? (
         <Fold initiallyOpen={openByDefault} summary={<summary><StepIcon step={step} /> <Title title={step.title} />{clock} <ChevronRight size={13} className="step-chev" /></summary>}>
-          <Detail detail={step.detail} />
+          {inside}
         </Fold>
       ) : (
         <div className="step-row"><StepIcon step={step} /> <Title title={step.title} />{clock}</div>
       )}
+      {step.helper && running && <HelperNow helper={step.helper} title={step.title} />}
     </li>
   );
 }
@@ -143,9 +133,15 @@ export function foldSummary(steps: AgentStep[]): string {
   return `${plural(steps.length, 'earlier step')}${parts.length ? `: ${parts.join(', ')}` : ''}`;
 }
 
-/** Past this many steps in a stretch, the older ones fold away and the latest few stay in view. */
+/** Past this many steps in a stretch, the older ones fold away and the latest few stay in view, with whatever still runs. */
 const FOLD_AFTER = 6;
 const KEEP = 3;
+export function foldedSteps(stretch: AgentStep[], live: boolean): AgentStep[] {
+  if (stretch.length <= FOLD_AFTER) return [];
+  // Helpers work side by side: the first of them can still run when three newer steps have come.
+  const running = live ? stretch.findIndex(step => step.status === 'running') : -1;
+  return stretch.slice(0, Math.min(stretch.length - KEEP, running < 0 ? Infinity : running));
+}
 
 /** Steps from one thing the model (or the person, while it worked) said to the next. */
 export interface Stretch {
@@ -187,7 +183,7 @@ export function AgentSteps({ steps, live = false }: { steps: AgentStep[]; live?:
   return (
     <ul className={`steps${live ? ' live' : ''}`} aria-label="What Quo Code did">
       {stretches(steps).flatMap(({ said, you, steps: stretch }) => {
-        const folded = stretch.length > FOLD_AFTER ? stretch.slice(0, stretch.length - KEEP) : [];
+        const folded = foldedSteps(stretch, live);
         return [
           ...(you ? [<li key={you.id} className="step-you"><span className="step-you-who">You, while it worked</span><p>{you.text}</p></li>] : []),
           ...(said?.reasoning ? [<Thought key={`${said.id}-thought`} text={said.reasoning} />] : []),

@@ -1,5 +1,5 @@
 import { planToText } from './plan';
-import type { AgentStep, ToolResult } from './types';
+import type { AgentStep, HelperView, ToolResult } from './types';
 
 /**
  * The words the chat shows for each tool call: while it's running ("Reading
@@ -17,7 +17,7 @@ const host = (url: string) => {
     return clip(url, 40);
   }
 };
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const plural = (count: number, word: string, many = `${word}s`) => `${count} ${count === 1 ? word : many}`;
 /** A tool server's tool (`mcp__<server>__<tool>`), as the person knows it: the tool's name and its server. */
 const serverTool = (name: string) => {
   const [server, ...rest] = name.slice('mcp__'.length).split('__');
@@ -42,7 +42,7 @@ export function describeRunning(tool: string, args: Args): string {
     case 'read_chat': return 'Reading a chat…';
     case 'command_output': return `Checking ${text(args.id, 'a background command')}…`;
     case 'stop_command': return `Stopping ${text(args.id, 'a background command')}…`;
-    case 'task': return args.kind === 'change' ? `Helper making a change: ${clip(text(args.description, 'a change'), 60)}…` : `Helper: ${clip(text(args.description, 'looking into it'), 60)}…`;
+    case 'task': return args.kind === 'change' ? `Helper making a change: ${clip(text(args.description, 'a change'), 60)}…` : args.kind === 'web' ? `Helper on the web: ${clip(text(args.description, 'looking into it'), 60)}…` : `Helper: ${clip(text(args.description, 'looking into it'), 60)}…`;
     case 'update_plan': return 'Updating the plan…';
     case 'git_commit': return 'Waiting for your OK to commit…';
     case 'git_push': return 'Waiting for your OK to push…';
@@ -53,8 +53,33 @@ export function describeRunning(tool: string, args: Args): string {
   }
 }
 
-export function describeDone(tool: string, args: Args, result: ToolResult): Pick<AgentStep, 'title' | 'status' | 'detail' | 'changes'> {
+/** "12 steps, 2 files changed, 1m 05s", and its model when that isn't the chat's. */
+const helperFacts = (display: Record<string, unknown>): string => {
+  const changes = Number(display.changes ?? 0);
+  const { seconds = 0, model } = (display.helper ?? {}) as Partial<HelperView>;
+  return [plural(Number(display.steps ?? 0), 'step'), changes ? `${plural(changes, 'file')} changed` : '', seconds >= 5 ? formatSeconds(seconds) : '', model ? `on ${model}` : ''].filter(Boolean).join(', ');
+};
+const formatSeconds = (seconds: number) => (seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`);
+
+/** How a helper ended, in a line. Its work opens under it (ui/HelperStep.tsx), and the files it changed count for Undo. */
+function helperDone(display: Record<string, unknown>): Pick<AgentStep, 'title' | 'status' | 'detail' | 'changes' | 'helper'> {
+  const how = display.ended === 'stopped' ? 'You stopped the helper'
+    : display.ended === 'failed' ? 'Helper stopped early'
+      : display.ended === 'steps' ? 'Helper reached the step limit'
+        : display.ended === 'errors' ? 'Helper kept running into errors'
+          : display.job === 'change' ? 'Helper made a change' : 'Helper done';
+  const changes = Number(display.changes ?? 0);
+  return {
+    status: display.ended === 'stopped' ? 'stopped' : display.ended === 'failed' ? 'failed' : 'done',
+    title: `${how}: ${clip(text(display.description), 60)} (${helperFacts(display)})`,
+    ...(changes ? { changes } : {}),
+    ...(display.helper ? { helper: display.helper as HelperView } : {}),
+  };
+}
+
+export function describeDone(tool: string, args: Args, result: ToolResult): Pick<AgentStep, 'title' | 'status' | 'detail' | 'changes' | 'helper'> {
   const display = result.display ?? {};
+  if (display.kind === 'task') return helperDone(display);
   if (display.denied) {
     if (display.kind === 'tool') return { status: 'declined', title: `You declined ${serverTool(tool)}` };
     if (display.kind === 'fetch') return { status: 'declined', title: `You declined opening a page on ${host(text(display.url))}` };
@@ -66,7 +91,7 @@ export function describeDone(tool: string, args: Args, result: ToolResult): Pick
     case 'read': return { status: 'done', title: `Read ${place(args)}, lines ${display.from}–${display.to} of ${display.total}` };
     case 'image': return { status: 'done', title: `Looked at ${place(args)}` };
     case 'find': return { status: 'done', title: `Found ${plural(Number(display.matches ?? 0), 'file')} matching ${clip(text(display.pattern), 40)}` };
-    case 'search': return { status: 'done', title: `Searched for “${clip(text(display.pattern), 40)}”: ${plural(Number(display.matches ?? 0), 'match')} in ${plural(Number(display.files ?? 0), 'file')}` };
+    case 'search': return { status: 'done', title: `Searched for “${clip(text(display.pattern), 40)}”: ${plural(Number(display.matches ?? 0), 'match', 'matches')} in ${plural(Number(display.files ?? 0), 'file')}` };
     case 'edit': return { status: 'done', title: `Edited ${text(display.path)}  +${display.added} −${display.removed}`, detail: diffOf(display) };
     case 'create': return { status: 'done', title: `Created ${text(display.path)}  +${display.added}`, detail: diffOf(display) };
     case 'opened': return { status: 'done', title: `Opened ${clip(text(display.target), 60)} in your browser` };
@@ -87,14 +112,6 @@ export function describeDone(tool: string, args: Args, result: ToolResult): Pick
       return { status: 'done', title: `Searched your chats ${what}: ${plural(Number(display.found ?? 0), 'chat')} found`, ...(titles.length ? { detail: { kind: 'output' as const, body: titles.map(title => `• ${title}`).join('\n') } } : {}) };
     }
     case 'chat': return { status: 'done', title: `Read your chat “${clip(text(display.title), 50)}”, messages ${display.from}–${display.to} of ${display.total}` };
-    case 'task': {
-      // What the helper did, step by step, then its report: so its work can be opened, not only its answer.
-      const done = Array.isArray(display.done) ? (display.done as unknown[]).map(String) : [];
-      const body = [done.map(line => `• ${line}`).join('\n'), text(display.report)].filter(Boolean).join('\n\n');
-      const changes = Number(display.changes ?? 0);
-      const facts = [plural(Number(display.steps ?? 0), 'step'), changes ? `${plural(changes, 'file')} changed` : ''].filter(Boolean).join(', ');
-      return { status: 'done', title: `${display.job === 'change' ? 'Helper made a change' : 'Helper done'}: ${clip(text(display.description), 60)} (${facts})`, detail: body ? { kind: 'output', body } : undefined, ...(changes ? { changes } : {}) };
-    }
     case 'plan': {
       const items = Array.isArray(display.items) ? display.items as { step?: string; status?: string }[] : [];
       const done = items.filter(item => item.status === 'completed').length;

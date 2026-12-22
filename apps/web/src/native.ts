@@ -1,4 +1,5 @@
 import type { ThinkChoice } from '../shared/thinking';
+import type { ToolCaller } from './agent/types';
 import type { ChatReply } from './providers/wire';
 import type { DesktopWeb } from './web/bridge';
 
@@ -259,7 +260,7 @@ export interface DesktopAgent {
   workspace: (name: string) => Promise<NativeResult<CodeProject>>;
   forget: (id: string) => Promise<NativeResult<unknown>>;
   start: (projectId: string, options?: { autoReadOnly?: boolean; compact?: boolean; creditQuo?: boolean; allowPush?: boolean; confirm?: boolean }) => Promise<NativeResult<CodeSessionInfo>>;
-  tool: (sessionId: string, name: string, args: Record<string, unknown>) => Promise<NativeResult<{ ok: boolean; text: string; display?: Record<string, unknown> }>>;
+  tool: (sessionId: string, name: string, args: Record<string, unknown>, by?: ToolCaller) => Promise<NativeResult<{ ok: boolean; text: string; display?: Record<string, unknown> }>>;
   mode: (sessionId: string, mode: 'work' | 'plan') => Promise<NativeResult<unknown>>;
   /** How much runs without asking (desktop agent/autonomy.js); main asks the person before loosening it. Older apps lack it. */
   autonomy?: (sessionId: string, level: Autonomy) => Promise<NativeResult<Autonomy>>;

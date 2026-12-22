@@ -31,4 +31,15 @@ describe('a Code mode request to Quo’s server', () => {
     await expect(ask([words], new DOMException('Aborted', 'AbortError')).reply).rejects.toMatchObject({ name: 'AbortError' });
     await expect(ask([words, event('error', { error: 'upstream_error', message: 'The model didn’t respond.' })]).reply).rejects.toMatchObject({ status: 502, code: 'upstream_error' });
   });
+
+  it('says what this app’s helpers can do for the agent’s own requests, and nothing of it for a helper’s', async () => {
+    const done = [event('done', {})];
+    const main = ask(done, undefined, { helpers: { web: true } });
+    await main.reply;
+    expect(main.sent[0].agent).toMatchObject({ helpers: { web: true } });
+    const helper = ask(done, undefined, { helpers: { web: true }, role: 'explore' });
+    await helper.reply;
+    expect(helper.sent[0].agent.role).toBe('explore');
+    expect('helpers' in helper.sent[0].agent).toBe(false);
+  });
 });

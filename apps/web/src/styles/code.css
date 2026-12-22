@@ -26,5 +26,23 @@
 .step-pre .del { color: var(--danger); background: var(--diff-del-bg); }
 .undo-chip { margin: 0 0 10px 6px; }
 
+/* A helper's step (ui/HelperStep.tsx): under its line, what it does now and its own Stop; opened, its job, work and report. */
+.helper-now { display: flex; align-items: center; gap: 12px; min-height: 30px; padding: 0 6px 4px 28px; color: var(--ink-3); font-size: var(--t-meta); }
+.helper-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.helper-count { flex: none; font-variant-numeric: tabular-nums; }
+.helper-now .btn { flex: none; height: 26px; padding: 0 12px; font-size: var(--t-meta); }
+.helper-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 4px 6px 8px 28px; padding-left: 12px; border-left: 2px solid color-mix(in oklab, var(--indigo) 30%, transparent); }
+.helper-facts { padding: 2px 6px; color: var(--ink-3); font-size: var(--t-meta); }
+.helper-label { padding: 4px 6px 0; color: var(--ink-2); font-weight: var(--w-strong); }
+.helper-part[open] .helper-chev { transform: rotate(90deg); }
+.helper-chev { transition: transform var(--d-short) var(--e-out); }
+.helper-part > .md, .helper-report > .md { padding: 2px 6px 6px; }
+.helper-part > .md { margin-left: 21px; }
+.helper-did { list-style: none; margin: 0 0 6px 27px; padding: 0; display: grid; gap: 3px; color: var(--ink-3); }
+.helper-did li { overflow-wrap: anywhere; }
+.helper-failure { margin: 4px 6px; color: var(--danger); }
+/* The streak of a running step belongs to its own line, not to the folds inside it. */
+.step.running .helper-work summary::after { content: none; }
+
 .menu-note { margin: 4px 14px 10px; font-size: var(--t-meta); color: var(--ink-3); max-width: 28ch; }
 .chip.empty { color: var(--ink-3); }

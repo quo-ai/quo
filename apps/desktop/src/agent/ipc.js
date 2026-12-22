@@ -86,7 +86,7 @@ function setupAgent({ web = null, mcp = null } = {}) {
         type: 'question',
         title: 'Quo Code',
         message: request.title,
-        detail: request.detail.length > DIALOG_DETAIL_CHARS ? `${request.detail.slice(0, DIALOG_DETAIL_CHARS)}…` : request.detail,
+        detail: `${request.helper === true ? 'Asked by a helper of the agent.\n' : ''}${request.detail.length > DIALOG_DETAIL_CHARS ? `${request.detail.slice(0, DIALOG_DETAIL_CHARS)}…` : request.detail}`,
         buttons,
         defaultId: buttons.length - 1, // Enter means no.
         cancelId: buttons.length - 1,
@@ -260,14 +260,14 @@ function setupAgent({ web = null, mcp = null } = {}) {
 
   handle('agent:undo', async ({ sessionId, count }, event) => owned(sessionId, event).session.undo(count));
 
-  handle('agent:tool', async ({ sessionId, name, args }, event) => {
+  handle('agent:tool', async ({ sessionId, name, args, by }, event) => {
     // Several reading tools may be in flight at once (the page sends a reply's independent reads together), so each
     // call has its own controller; "stop" aborts all of them.
     const entry = owned(sessionId, event);
     const controller = new AbortController();
     entry.controllers.add(controller);
     try {
-      return await entry.session.callTool(String(name), args, { signal: controller.signal });
+      return await entry.session.callTool(String(name), args, { signal: controller.signal, by });
     } finally {
       entry.controllers.delete(controller);
     }

@@ -56,7 +56,7 @@ contextBridge.exposeInMainWorld('quoDesktop', {
     workspace: name => invoke('agent:workspace', { name }),
     forget: id => invoke('agent:forget', { id }),
     start: (projectId, options) => invoke('agent:start', { projectId, autoReadOnly: options?.autoReadOnly, compact: options?.compact, creditQuo: options?.creditQuo, allowPush: options?.allowPush, confirm: options?.confirm }),
-    tool: (sessionId, name, args) => invoke('agent:tool', { sessionId, name, args }),
+    tool: (sessionId, name, args, by) => invoke('agent:tool', { sessionId, name, args, by }),
     mode: (sessionId, mode) => invoke('agent:mode', { sessionId, mode }),
     // How much runs without asking (agent/autonomy.js): main asks the person in its own window before loosening it.
     autonomy: (sessionId, level) => invoke('agent:autonomy', { sessionId, level }),

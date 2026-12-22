@@ -13,8 +13,8 @@ import { messageChars, type AgentMessage, type AgentStep, type StepReply, type T
  */
 
 export const MAX_STEPS = 40;
-/** Tools that only look, so several in one reply can run at once; and the task tool's helpers, which only read too (agent/subagent.ts). */
-const PARALLEL_TOOLS = new Set<string>([...READ_ONLY_TOOLS, 'task']);
+/** Tools that only look, so several in one reply can run at once. The task tool's helpers may too, except one that changes things. */
+const PARALLEL_TOOLS = new Set<string>(READ_ONLY_TOOLS);
 /** Past this many characters of conversation, the oldest tool output is dropped from what's sent. */
 export const CONTEXT_CHARS = 450_000;
 // A model that keeps making the same call, or keeps failing, isn't getting anywhere. Small models especially can loop.
@@ -25,8 +25,8 @@ const ALWAYS_KEEP = 1; // the newest tool result is what the model is about to r
 const LEFT_OUT_START = '[Earlier output left out';
 /**
  * Said with the last request of a reply that Quo is about to end: tools don't run any more, and what the model writes is
- * the reply. Without it the work since the person's message was lost: later turns only ever see the words of a reply
- * (OpenCode asks the same way).
+ * the reply. Without it the work since the person's message was lost: later turns, and the agent that asked a helper,
+ * only ever see the words of a reply (OpenCode asks the same way).
  */
 const LAST_STEP = {
   steps: '[This is your last step: the step limit is reached. Tools do not run now. Write your answer: what you did and found, what is left, and what to do next.]',
@@ -38,8 +38,10 @@ export const TRIM_RESULTS_STEP = 4;
 export interface AgentDeps {
   /** One request to the model. `onText` gets its words (and its thinking, when the provider sends it) as they arrive. */
   askModel: (messages: AgentMessage[], onText: (text: string, reasoning?: string) => void) => Promise<StepReply>;
-  /** Runs a tool in the desktop app. `progress`: what a helper has done so far (the task tool), shown in its step while it works. */
-  runTool: (name: string, args: Record<string, unknown>, progress?: (done: string[]) => void) => Promise<ToolResult>;
+  /** Runs a tool in the desktop app. `show`: more to show in its step while it works (a helper: what it does now). */
+  runTool: (name: string, args: Record<string, unknown>, show?: (more: Partial<AgentStep>) => void) => Promise<ToolResult>;
+  /** Whether this call has to wait for the ones before it and hold back the ones after it, though its tool may run beside others (a helper that changes things). */
+  alone?: (name: string, args: Record<string, unknown>) => boolean;
   /**
    * Called whenever there's something new to show: the steps so far, and what the model is writing (and thinking) now.
    * When it calls tools, what it wrote and thought moves into the first new step, so it stays in place, in order.
@@ -50,11 +52,13 @@ export interface AgentDeps {
   /**
    * The first round whose request is tried again when it fails for a passing reason (agent/retry.ts). 1 unless told
    * otherwise: before the first step nothing is lost, and the chat handles the failure at once (its Retry, the offline
-   * model).
+   * model). A helper tries from its first request: the reply it is part of has work to lose.
    */
   retryFrom?: number;
   /** For tests. */
   retryWaits?: number[];
+  /** Gets the conversation itself, which grows as the work goes: a helper is asked more later, or fails part way (agent/subagent.ts). */
+  onMessages?: (messages: AgentMessage[]) => void;
   /**
    * Writes the given steps up as a short report (a plain request to the model with no tools). When it is given, a long
    * conversation is summarised before old output is dropped. A failure is not an error: the old output is dropped instead.
@@ -278,6 +282,9 @@ async function condense(messages: AgentMessage[], deps: AgentDeps, limit: number
   }
 }
 
+/** Whether a message is Quo's own word that tools have stopped: it holds for that reply only, not when a helper is asked more. */
+export const isLastStep = (message: AgentMessage): boolean => message.role === 'user' && Object.values(LAST_STEP).includes(message.content);
+
 /** A reply that Quo ended, with what the person is told about it. */
 function endedBy(ended: NonNullable<AgentOutcome['ended']>, steps = 0): Pick<AgentOutcome, 'limited' | 'ended' | 'note'> {
   const note = ended === 'steps' ? `I stopped after ${steps} steps, the most for one reply. If something is left, tell me to carry on.`
@@ -287,8 +294,8 @@ function endedBy(ended: NonNullable<AgentOutcome['ended']>, steps = 0): Pick<Age
 }
 
 /** A tool that throws is a tool that failed: the model is told, and the reply (and what runs beside it) goes on. */
-const runSafely = (deps: AgentDeps, name: string, args: Record<string, unknown>, progress: (done: string[]) => void): Promise<ToolResult> =>
-  (async () => deps.runTool(name, args, progress))().catch((error: unknown) => {
+const runSafely = (deps: AgentDeps, name: string, args: Record<string, unknown>, show: (more: Partial<AgentStep>) => void): Promise<ToolResult> =>
+  (async () => deps.runTool(name, args, show))().catch((error: unknown) => {
     if (!deps.signal.aborted) console.error(`[agent] ${name}`, error);
     return { ok: false, text: deps.signal.aborted ? 'Stopped by the user.' : `That didn’t work${error instanceof Error && error.message ? `: ${error.message.slice(0, 200)}` : '.'}`, display: { kind: 'error' } };
   });
@@ -297,12 +304,19 @@ const runSafely = (deps: AgentDeps, name: string, args: Record<string, unknown>,
 export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promise<AgentOutcome> {
   const maxSteps = deps.maxSteps ?? MAX_STEPS;
   const messages = [...history];
+  deps.onMessages?.(messages);
   const steps: AgentStep[] = [];
   const outcome: AgentOutcome = { steps, text: '', reasoning: '', charged: 0, balance: null, usage: null, stopped: false, limited: false, sources: [] };
   // Pages the model read and results its searches found, for the sources under the reply.
   const read: WebSource[] = [];
   const found: WebSource[] = [];
   const show = (text = '', reasoning = '') => deps.onUpdate({ steps: steps.map(step => ({ ...step })), text, reasoning });
+  // A step shows how its tool ended as soon as it has, though the model reads the results in the order it asked.
+  const settle = (name: string, step: AgentStep, args: Record<string, unknown> | null, result: ToolResult) => {
+    Object.assign(step, describeDone(name, args ?? {}, result));
+    if (deps.signal.aborted) step.status = 'stopped';
+    show();
+  };
   let previous = '';
   let nextSummary = 0;
   let repeats = 0;
@@ -413,12 +427,12 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
     const record = (call: (typeof reply.toolCalls)[number], step: AgentStep, args: Record<string, unknown> | null, result: ToolResult) => {
       // A change or command the person declined is their choice, not the model failing.
       failures = result.ok || result.display?.denied ? 0 : failures + 1;
-      Object.assign(step, describeDone(call.name, args ?? {}, result));
+      if (step.status === 'running') settle(call.name, step, args, result);
       if (result.ok && result.display?.kind === 'fetch') addSource(read, result.display.url, result.display.title);
+      // The pages a helper read for its report are this reply's sources too.
+      if (result.display?.kind === 'task' && Array.isArray(result.display.sources)) for (const source of result.display.sources as WebSource[]) addSource(read, source?.url, source?.title);
       if (result.ok && result.display?.kind === 'web_search' && Array.isArray(result.display.results)) for (const r of result.display.results as { url?: unknown; title?: unknown }[]) addSource(found, r?.url, r?.title);
-      if (deps.signal.aborted) step.status = 'stopped';
       messages.push({ role: 'tool', tool_call_id: call.id, content: result.text, ...(result.image ? { images: [result.image] } : {}) });
-      show();
     };
     const flush = async (): Promise<boolean> => {
       for (const item of pending.splice(0)) record(item.call, item.step, item.args, await item.promise);
@@ -438,14 +452,13 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
         ? { ok: false, text: reply.cut ? CUT_CALL : 'The arguments weren’t valid JSON. Send them again as a JSON object.' }
         : deps.signal.aborted ? { ok: false, text: 'Stopped by the user.', display: { kind: 'error' } }
           : repeats >= REPEATS_ALLOWED ? { ok: false, text: REPEATED, display: { kind: 'error' } } : null;
-      // What a helper has done so far, in its step while it works.
-      const progress = (done: string[]) => {
-        step.detail = { kind: 'output', body: done.map(line => `• ${line}`).join('\n') };
+      const more = (patch: Partial<AgentStep>) => {
+        Object.assign(step, patch);
         show();
       };
-      // Helpers that change things run one at a time (two could edit the same file); the looking kind runs alongside.
-      if (args !== null && !refused && PARALLEL_TOOLS.has(call.name) && !(call.name === 'task' && args.kind === 'change')) {
-        pending.push({ call, step, args, promise: runSafely(deps, call.name, args, progress) });
+      // Helpers that change things run one at a time (two could edit the same file); the others run alongside.
+      if (args !== null && !refused && (PARALLEL_TOOLS.has(call.name) || call.name === 'task') && !deps.alone?.(call.name, args)) {
+        pending.push({ call, step, args, promise: runSafely(deps, call.name, args, more).then(result => (settle(call.name, step, args, result), result)) });
         continue;
       }
       if (await flush()) {
@@ -453,7 +466,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
         show();
         return { ...outcome, stopped: true };
       }
-      record(call, step, args, refused ?? await runSafely(deps, call.name, args as Record<string, unknown>, progress));
+      record(call, step, args, refused ?? await runSafely(deps, call.name, args as Record<string, unknown>, more));
       if (deps.signal.aborted) return { ...outcome, stopped: true };
     }
     if (await flush()) return { ...outcome, stopped: true };

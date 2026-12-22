@@ -22,6 +22,8 @@ function shapeRequest(request) {
     title: text(request.title, LIMITS.title),
     project: text(request.project, LIMITS.label),
     rememberLabel: request.rememberLabel ? text(request.rememberLabel, LIMITS.label) : '',
+    // Set by the app itself (agent/caller.js), never words from the page or the model.
+    ...(request.helper === true ? { helper: true } : {}),
   };
   if (request.kind === 'edit') {
     shaped.view = { kind: 'edit', action: ['create', 'edit', 'replace'].includes(view.action) ? view.action : 'edit', file: text(view.file, LIMITS.short), added: count(view.added), removed: count(view.removed), diff: text(view.diff, LIMITS.diff) };
