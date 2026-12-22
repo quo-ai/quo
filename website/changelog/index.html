@@ -43,6 +43,24 @@
 <h1>What’s new in Quo</h1>
 <p class="meta">Last updated 22 December 2026. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>
 <p>Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (<code>desktop-v*</code> tags); the phone app has its own numbers. The format follows <a href="https://keepachangelog.com/en/1.0.0/">Keep a Changelog</a>.</p>
+<h2 id="desktop-1-9-8">Quo Desktop 1.9.8</h2>
+<p class="meta">2026-12-22</p>
+<h3>Added</h3>
+<ul>
+<li><strong>Move and resize the file panel</strong> — drag its edge to make it wider or narrower, or move it to the left of the chat with the button at its top. The edge between the file list and an open file can be dragged too, and in a wide panel the file opens beside the list. Quo remembers how you left it.</li>
+<li><strong>Claude's newest models, with nothing to add</strong> — with Claude Agent, the model menu lists the newest Claude models by name, such as Claude Opus 5.6 and Claude Sonnet 5.6, also when your Claude Code is a little older. The list updates by itself. A chat that uses "Opus" moves to the newest Opus; to stay on one version, choose it under Specific versions.</li>
+<li><strong>Start with Claude Agent from the model menu</strong> — if you have Claude Code, press "Use your Claude Code login" there. No visit to the settings.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li><strong>Claude Agent asks less</strong> — to see whether you can use a model, Claude Code sends Anthropic a one-word message. Quo had it try sixteen models, up to once a day, and wrongly said that this sent nothing. Now it tries one per model family at most, and none when your Claude Code is up to date. The older versions are tried only when you open their list.</li>
+<li><strong>Helpers that read</strong> can use Claude Agent's models without choosing them in a chat first.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li><strong>A lost connection no longer hides Claude models</strong> — it used to count as "you can't use this model" for a day.</li>
+<li><strong>"Check again"</strong> on the Claude Agent page now really asks again about models you couldn't use before.</li>
+</ul>
 <h2 id="desktop-1-9-7">Quo Desktop 1.9.7</h2>
 <p class="meta">2026-12-22</p>
 <h3>Added</h3>

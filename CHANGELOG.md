@@ -2,6 +2,21 @@
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Desktop 1.9.8] - 2026-12-22
+
+### Added
+- **Move and resize the file panel** — drag its edge to make it wider or narrower, or move it to the left of the chat with the button at its top. The edge between the file list and an open file can be dragged too, and in a wide panel the file opens beside the list. Quo remembers how you left it.
+- **Claude's newest models, with nothing to add** — with Claude Agent, the model menu lists the newest Claude models by name, such as Claude Opus 5.6 and Claude Sonnet 5.6, also when your Claude Code is a little older. The list updates by itself. A chat that uses "Opus" moves to the newest Opus; to stay on one version, choose it under Specific versions.
+- **Start with Claude Agent from the model menu** — if you have Claude Code, press "Use your Claude Code login" there. No visit to the settings.
+
+### Changed
+- **Claude Agent asks less** — to see whether you can use a model, Claude Code sends Anthropic a one-word message. Quo had it try sixteen models, up to once a day, and wrongly said that this sent nothing. Now it tries one per model family at most, and none when your Claude Code is up to date. The older versions are tried only when you open their list.
+- **Helpers that read** can use Claude Agent's models without choosing them in a chat first.
+
+### Fixed
+- **A lost connection no longer hides Claude models** — it used to count as "you can't use this model" for a day.
+- **"Check again"** on the Claude Agent page now really asks again about models you couldn't use before.
+
 ## [Desktop 1.9.7] - 2026-12-22
 
 ### Added
