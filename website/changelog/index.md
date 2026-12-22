@@ -1,8 +1,31 @@
 # What’s new in Quo
 
-Last updated 21 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blob/master/CHANGELOG.md).
+Last updated 22 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blob/master/CHANGELOG.md).
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+
+## Quo Desktop 1.9.7
+
+2026-12-22
+
+### Added
+
+- **See what helpers do** — for a big job in Code mode, the model gives parts of the work to helpers. Each one now shows what it is doing, with a Stop of its own. Open it to read what it was asked, what it did and what it reported.
+- **Helpers that search the web** — with web search on, the model can send a helper to look something up. That helper is told nothing about your project and can't open your files.
+- **Helpers that read the git history** (Mac and Linux) — to find when something changed and why. The only commands they can run are ones that read.
+- **A model for helpers that read** — Settings → Code mode lets you give them a cheaper model than the chat's. Helpers that change files always use the chat's model.
+
+### Changed
+
+- **Helpers can be asked more** — the model can go back to a helper with a follow-up, and the helper remembers its work.
+- **The last step is for the answer** — a reply that reaches the step limit now ends with what was done, what was found and what is left.
+- **The approval window says when a helper asked.**
+
+### Fixed
+
+- **A busy provider or a dropped connection no longer ends a long reply** — Quo waits and tries again, up to three times. Before, one failed request lost the reply and the work of every helper in it.
+- **A helper's work is never lost** — one that fails, is stopped or reaches the step limit hands back what it did.
+- **Notes in a project's subfolders** (AGENTS.md) reach every reply and every helper, not only the first one that opened the folder.
 
 ## Quo Desktop 1.9.6
 

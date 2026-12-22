@@ -41,8 +41,29 @@
 </div></header>
 <main id="main" class="doc">
 <h1>What’s new in Quo</h1>
-<p class="meta">Last updated 21 December 2026. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>
+<p class="meta">Last updated 22 December 2026. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>
 <p>Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (<code>desktop-v*</code> tags); the phone app has its own numbers. The format follows <a href="https://keepachangelog.com/en/1.0.0/">Keep a Changelog</a>.</p>
+<h2 id="desktop-1-9-7">Quo Desktop 1.9.7</h2>
+<p class="meta">2026-12-22</p>
+<h3>Added</h3>
+<ul>
+<li><strong>See what helpers do</strong> — for a big job in Code mode, the model gives parts of the work to helpers. Each one now shows what it is doing, with a Stop of its own. Open it to read what it was asked, what it did and what it reported.</li>
+<li><strong>Helpers that search the web</strong> — with web search on, the model can send a helper to look something up. That helper is told nothing about your project and can't open your files.</li>
+<li><strong>Helpers that read the git history</strong> (Mac and Linux) — to find when something changed and why. The only commands they can run are ones that read.</li>
+<li><strong>A model for helpers that read</strong> — Settings → Code mode lets you give them a cheaper model than the chat's. Helpers that change files always use the chat's model.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li><strong>Helpers can be asked more</strong> — the model can go back to a helper with a follow-up, and the helper remembers its work.</li>
+<li><strong>The last step is for the answer</strong> — a reply that reaches the step limit now ends with what was done, what was found and what is left.</li>
+<li><strong>The approval window says when a helper asked.</strong></li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li><strong>A busy provider or a dropped connection no longer ends a long reply</strong> — Quo waits and tries again, up to three times. Before, one failed request lost the reply and the work of every helper in it.</li>
+<li><strong>A helper's work is never lost</strong> — one that fails, is stopped or reaches the step limit hands back what it did.</li>
+<li><strong>Notes in a project's subfolders</strong> (AGENTS.md) reach every reply and every helper, not only the first one that opened the folder.</li>
+</ul>
 <h2 id="desktop-1-9-6">Quo Desktop 1.9.6</h2>
 <p class="meta">2026-12-21</p>
 <h3>Added</h3>
