@@ -41,6 +41,24 @@ const unreachable = (provider: ProviderInfo, inBrowser: boolean) => {
     : 'Check your connection. Some providers don’t accept requests from a web page: the desktop app works with every provider.';
   return new ProviderError(0, 'provider_unreachable', `Couldn’t reach ${provider.name}. ${why}`, provider.id);
 };
+/** The connection went away while the answer was arriving (agent/retry.ts tries such a request again). */
+const cutOff = (provider: ProviderInfo) => new ProviderError(0, 'connection_cut', `The connection to ${provider.name} dropped part way through the reply. Try again.`, provider.id);
+/** The provider's answer, with a break part way told as that instead of the browser's own words for it. */
+function told(body: ReadableStream<Uint8Array>, provider: ProviderInfo): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  return new ReadableStream({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      } catch (error) {
+        controller.error((error as DOMException)?.name === 'AbortError' ? error : cutOff(provider));
+      }
+    },
+    cancel: reason => reader.cancel(reason),
+  });
+}
 const noKey = (provider: ProviderInfo) => new ProviderError(401, 'provider_no_key', `Add your ${provider.name} key first (Settings → Your own API keys).`, provider.id);
 
 export function browserTransport(fetchFn: typeof fetch = (...args) => fetch(...args)): Transport {
@@ -63,12 +81,13 @@ export function browserTransport(fetchFn: typeof fetch = (...args) => fetch(...a
         if ((error as DOMException)?.name === 'AbortError') throw error;
         throw unreachable(provider, true);
       }
-      return { status: response.status, ok: response.ok, body: response.body ?? new ReadableStream({ start: controller => controller.close() }) };
+      return { status: response.status, ok: response.ok, body: response.body ? told(response.body, provider) : new ReadableStream({ start: controller => controller.close() }) };
     },
   };
 }
 
 interface Pending {
+  provider: ProviderInfo;
   head: (status: number) => void;
   fail: (error: unknown) => void;
   controller: ReadableStreamDefaultController<Uint8Array>;
@@ -91,7 +110,7 @@ export function desktopTransport(bridge: DesktopProviders): Transport {
       else {
         pending.delete(event.id);
         if (event.type === 'end') entry.controller.close();
-        else if (entry.gotHead) entry.controller.error(new Error(event.message));
+        else if (entry.gotHead) entry.controller.error(event.cut ? cutOff(entry.provider) : new ProviderError(400, 'provider_failed', event.message, entry.provider.id));
         else entry.fail(new Error(event.message));
       }
     });
@@ -127,6 +146,7 @@ export function desktopTransport(bridge: DesktopProviders): Transport {
         };
         signal?.addEventListener('abort', onAbort, { once: true });
         pending.set(id, {
+          provider,
           controller,
           gotHead: false,
           head: status => resolve({ status, ok: status >= 200 && status < 300, body: stream }),

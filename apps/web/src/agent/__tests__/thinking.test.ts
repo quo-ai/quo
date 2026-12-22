@@ -17,6 +17,7 @@ const sse = (blocks: [string, unknown][]) =>
   } }));
 vi.mock('../../cloud/api', () => ({
   ApiError: class extends Error {},
+  connectionCut: () => new Error('cut'),
   apiFetch: async () => sse([['delta', { r: 'Looking at ' }], ['delta', { r: 'the code.', c: 'Let me read it.' }], ['tool_calls', { calls: [{ id: 'a', name: 'read_file', arguments: '{"path":"a.ts"}' }], finish: 'tool_calls' }], ['done', { charged: 0.1, balance: 5 }]]),
 }));
 

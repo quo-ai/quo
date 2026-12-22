@@ -100,11 +100,10 @@ export async function handleChat(request: Request): Promise<Response> {
   // reply, the size of the conversation, and a daily allowance of steps) instead of one free message per request.
   // A chat with no folder yet is an ordinary message to the free model (one free message), not coding. The steps that
   // follow a tool (a search, say) are not free messages: they come from the small allowance of coding steps, with its caps.
-  const continuing = history[history.length - 1]?.role === 'tool';
-  const lightAgent = Boolean(agent?.light) && (!agent?.folderless || continuing);
+  const start = replyStart(history);
+  const lightAgent = Boolean(agent?.light) && (!agent?.folderless || start < history.length - 1);
   if (lightAgent) {
-    const reply = history.slice(history.map(m => m.role).lastIndexOf('user') + 1);
-    if (reply.filter(m => m.role === 'assistant').length >= FREE_CODE_STEPS) throw new HttpError(429, 'free_code_turn_limit', `The free model stops after ${FREE_CODE_STEPS} steps in a reply. Ask it to carry on, or choose a stronger model.`);
+    if (history.slice(start).filter(m => m.role === 'assistant').length >= FREE_CODE_STEPS) throw new HttpError(429, 'free_code_turn_limit', `The free model stops after ${FREE_CODE_STEPS} steps in a reply. Ask it to carry on, or choose a stronger model.`);
     if (history.reduce((sum, m) => sum + charsOf(m), 0) > FREE_CODE_CHARS) throw new HttpError(413, 'too_long', 'This conversation is too long for the free model’s Code mode. Start a new chat, or choose a stronger model.');
   }
   const codeKeys = { subject: `code:${freeKeys.subject}`, ip: `code:${freeKeys.ip}` };
@@ -320,6 +319,13 @@ function validateMessages(input: unknown, model: NonNullable<ReturnType<typeof g
 function serverEnvironment(input: unknown, model: NonNullable<ReturnType<typeof getCloudModel>>): Environment {
   const given = (input && typeof input === 'object' ? input : {}) as { utcOffset?: unknown };
   return { now: new Date(), utcOffset: validOffset(given.utcOffset), model: { name: model.name, provider: model.provider }, route: 'quo-cloud' };
+}
+
+/** Where the reply being written starts: the person's last message. Words that come right after a tool's result were added to a reply that goes on (src/agent/loop.ts). */
+function replyStart(history: ChatMessage[]): number {
+  let at = history.length - 1;
+  while (at > 0 && !(history[at].role === 'user' && history[at - 1].role !== 'tool')) at--;
+  return at;
 }
 
 /** Code mode's setup, checked: an agent-capable paid model, and a known set of tools. */

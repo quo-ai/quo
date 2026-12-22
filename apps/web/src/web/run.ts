@@ -1,5 +1,6 @@
 import type { ToolResult } from '../agent/types';
-import { NativeError, unwrap, webBridge } from '../native';
+import { NativeError, unwrap } from '../native';
+import { webBridge } from './bridge';
 
 /** Addresses a person wrote in a message. The model may open those, exactly as written, and no others it didn't find. */
 export function urlsIn(text: string): string[] {

@@ -125,6 +125,25 @@ describe('talking to a provider through the desktop app', () => {
     await expect(desktopTransport(third.bridge).send(OPENAI, { method: 'GET', path: '/models' })).rejects.toBeInstanceOf(NativeError);
   });
 
+  it('tells a connection that dropped part way from an answer the app refuses, here and in a browser', async () => {
+    const broken = async (event: { message: string; cut?: boolean }) => {
+      const { bridge, requests, push } = fakeBridge();
+      const pending = desktopTransport(bridge).send(OPENAI, { method: 'POST', path: '/chat/completions', body: {} });
+      await Promise.resolve();
+      const [{ id }] = requests;
+      push({ id, type: 'head', status: 200 });
+      const { body } = await pending;
+      push({ id, type: 'error', ...event });
+      return body.getReader().read();
+    };
+    await expect(broken({ message: 'The provider stopped responding.', cut: true })).rejects.toMatchObject({ status: 0, code: 'connection_cut', message: expect.stringMatching(/^The connection to OpenAI dropped part way/) });
+    await expect(broken({ message: 'The answer was too large.' })).rejects.toMatchObject({ status: 400, code: 'provider_failed', message: 'The answer was too large.' });
+    browserKeys.set('openai', 'sk-test-key');
+    const inBrowser = (error: Error) => browserTransport((async () => new Response(new ReadableStream({ pull: controller => controller.error(error) }))) as unknown as typeof fetch).send(OPENAI, { method: 'POST', path: '/chat/completions', body: {} }).then(response => response.body.getReader().read());
+    await expect(inBrowser(new TypeError('network error'))).rejects.toMatchObject({ code: 'connection_cut' });
+    await expect(inBrowser(new DOMException('Aborted', 'AbortError'))).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   it('breaks the stream, not the request, when the connection drops after the answer began', async () => {
     const { bridge, requests, push } = fakeBridge();
     const pending = desktopTransport(bridge).send(OPENAI, { method: 'POST', path: '/chat/completions', body: {} });

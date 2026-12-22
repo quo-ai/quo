@@ -2,6 +2,7 @@ import { addSource, pickSources, type WebSource } from '../../shared/webSources'
 import { describeDone, describeRunning } from './describe';
 import { READ_ONLY_TOOLS } from '../../shared/agentTools';
 import { fileLists, KEEP, previousReport, originalGoal, splitForSummary, TRANSCRIPT_CHARS, transcriptOf, withSummary } from './summarize';
+import { isPassing, pause, RETRY_WAITS_MS, whyWaiting } from './retry';
 import { messageChars, type AgentMessage, type AgentStep, type StepReply, type ToolCall, type ToolResult } from './types';
 
 /**
@@ -22,14 +23,22 @@ const FAILURES_ALLOWED = 5;
 const REPEATED = 'You have already made this exact call twice with the same result. Do not repeat it. Use what you have, try something different, or tell the user what is blocking you.';
 const ALWAYS_KEEP = 1; // the newest tool result is what the model is about to read; it is never dropped
 const LEFT_OUT_START = '[Earlier output left out';
+/**
+ * Said with the last request of a reply that Quo is about to end: tools don't run any more, and what the model writes is
+ * the reply. Without it the work since the person's message was lost: later turns only ever see the words of a reply
+ * (OpenCode asks the same way).
+ */
+const LAST_STEP = {
+  steps: '[This is your last step: the step limit is reached. Tools do not run now. Write your answer: what you did and found, what is left, and what to do next.]',
+  errors: '[Several calls in a row failed, so this is your last step. Tools do not run now. Write your answer: what you did and found, what fails and why, and what to try next.]',
+};
 /** Old results are left out in groups this size, so the same ones stay out for the next few steps (see trimToolOutput). */
 export const TRIM_RESULTS_STEP = 4;
 
 export interface AgentDeps {
   /** One request to the model. `onText` gets its words (and its thinking, when the provider sends it) as they arrive. */
   askModel: (messages: AgentMessage[], onText: (text: string, reasoning?: string) => void) => Promise<StepReply>;
-  /** Runs a tool in the desktop app. Never throws: failures come back as { ok: false }. */
-  /** `progress`: what a helper has done so far (the task tool), shown in its step while it works. */
+  /** Runs a tool in the desktop app. `progress`: what a helper has done so far (the task tool), shown in its step while it works. */
   runTool: (name: string, args: Record<string, unknown>, progress?: (done: string[]) => void) => Promise<ToolResult>;
   /**
    * Called whenever there's something new to show: the steps so far, and what the model is writing (and thinking) now.
@@ -38,6 +47,14 @@ export interface AgentDeps {
   onUpdate: (state: { steps: AgentStep[]; text: string; reasoning: string }) => void;
   signal: AbortSignal;
   maxSteps?: number;
+  /**
+   * The first round whose request is tried again when it fails for a passing reason (agent/retry.ts). 1 unless told
+   * otherwise: before the first step nothing is lost, and the chat handles the failure at once (its Retry, the offline
+   * model).
+   */
+  retryFrom?: number;
+  /** For tests. */
+  retryWaits?: number[];
   /**
    * Writes the given steps up as a short report (a plain request to the model with no tools). When it is given, a long
    * conversation is summarised before old output is dropped. A failure is not an error: the old output is dropped instead.
@@ -80,8 +97,12 @@ export interface AgentOutcome {
   /** The exact model that answered last, when the provider says. */
   model?: string;
   stopped: boolean;
-  /** Hit the step limit before the model was done. */
+  /** Quo ended the reply before the model did: the step limit, calls that kept failing, or a conversation too long to send. */
   limited: boolean;
+  /** Which of those it was. */
+  ended?: 'steps' | 'errors' | 'length';
+  /** For the person, under the answer, when Quo ended the reply: why, and what they can do. */
+  note?: string;
   /** Web pages the reply drew on (see pickSources). */
   sources: WebSource[];
 }
@@ -257,6 +278,21 @@ async function condense(messages: AgentMessage[], deps: AgentDeps, limit: number
   }
 }
 
+/** A reply that Quo ended, with what the person is told about it. */
+function endedBy(ended: NonNullable<AgentOutcome['ended']>, steps = 0): Pick<AgentOutcome, 'limited' | 'ended' | 'note'> {
+  const note = ended === 'steps' ? `I stopped after ${steps} steps, the most for one reply. If something is left, tell me to carry on.`
+    : ended === 'errors' ? 'I kept running into errors, so I stopped. Tell me how you’d like to go on, or try a more capable model.'
+      : 'This reply got too long to send in one piece, so I stopped. Tell me to carry on.';
+  return { limited: true, ended, note };
+}
+
+/** A tool that throws is a tool that failed: the model is told, and the reply (and what runs beside it) goes on. */
+const runSafely = (deps: AgentDeps, name: string, args: Record<string, unknown>, progress: (done: string[]) => void): Promise<ToolResult> =>
+  (async () => deps.runTool(name, args, progress))().catch((error: unknown) => {
+    if (!deps.signal.aborted) console.error(`[agent] ${name}`, error);
+    return { ok: false, text: deps.signal.aborted ? 'Stopped by the user.' : `That didn’t work${error instanceof Error && error.message ? `: ${error.message.slice(0, 200)}` : '.'}`, display: { kind: 'error' } };
+  });
+
 /** Runs one turn of the agent on top of the conversation so far (which ends with the user's message). */
 export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promise<AgentOutcome> {
   const maxSteps = deps.maxSteps ?? MAX_STEPS;
@@ -274,6 +310,9 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
   // What the model wrote before its reply was cut at the output limit, and how often it has carried on from there.
   let carried = '';
   let continues = 0;
+  // Set when the next request is the last one: why.
+  let closing: keyof typeof LAST_STEP | null = null;
+  const waits = deps.retryWaits ?? RETRY_WAITS_MS;
   // How much conversation fits: the model's own window when it is known, measured as the provider counts; otherwise a set size.
   let ratio = CHARS_PER_TOKEN;
   // The tokens that aren't the conversation (system prompt, tools), from the first count: left out of the ratio.
@@ -282,7 +321,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
 
   for (let round = 0; ; round++) {
     if (deps.signal.aborted) return { ...outcome, stopped: true };
-    if (round >= maxSteps) return { ...outcome, limited: true, text: `I stopped after ${maxSteps} steps. Tell me to carry on, or raise the limit in Settings → Code mode.` };
+    if (round >= maxSteps) return { ...outcome, ...endedBy('steps', maxSteps) };
 
     // Words the person queued while the tools ran: theirs to read now, inside this reply, shown where they came in.
     const added = round > 0 ? deps.steer?.() : null;
@@ -291,30 +330,47 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
       steps.push({ id: `you-${steps.length}`, tool: 'user', title: 'You', status: 'done', text: added, startedAt: Date.now() });
       show();
     }
+    if (!closing && round > 0 && round === maxSteps - 1) closing = 'steps';
+    if (closing) messages.push({ role: 'user', content: LAST_STEP[closing], added: true });
     let reply: StepReply | null = null;
     let sentChars = 0;
     // A provider that says the request was too long (the count was off, or a window is smaller than listed) gets one more
     // try, after the work is written up, or, failing that, with less old output: as pi, OpenCode and Claude Code do.
-    for (let attempt = 0; !reply; attempt++) {
+    let shrink = false;
+    let tries = 0;
+    while (!reply) {
       try {
-        if (deps.summarize && (round >= nextSummary || attempt > 0)) {
+        if (deps.summarize && (round >= nextSummary || shrink)) {
           // Checked every step, as one big read can fill the window; only a report that failed waits a few steps to try again.
-          const compacted = await condense(messages, deps, limit(), steps, show, attempt > 0);
+          const compacted = await condense(messages, deps, limit(), steps, show, shrink);
           if (compacted === 'failed') nextSummary = round + SUMMARY_RETRY_ROUNDS;
           else if (compacted) messages.splice(0, messages.length, ...compacted);
         }
         const fitted = deps.maxMessages ? fitMessageCount(messages, deps.maxMessages) : messages;
         // Only when the work couldn't be written up: stop and say so, rather than send what the route refuses.
-        if (deps.maxMessages && fitted.length > deps.maxMessages) return { ...outcome, limited: true, text: 'This reply got too long to send in one piece, so I stopped. Tell me to carry on.' };
-        const sent = trimToolOutput(fitted, attempt > 0 ? Math.min(limit(), Math.round(sentChars * SHRINK)) : limit());
+        if (deps.maxMessages && fitted.length > deps.maxMessages) return { ...outcome, ...endedBy('length') };
+        const sent = trimToolOutput(fitted, shrink ? Math.min(limit(), Math.round(sentChars * SHRINK)) : limit());
         sentChars = sizeOf(sent);
         deps.onContext?.(estimateTokens(sent), false);
         reply = await deps.askModel(sent.map(wire), (text, reasoning) => show(carried + text, reasoning));
       } catch (error) {
         if (deps.signal.aborted) return { ...outcome, stopped: true };
-        if (attempt > 0 || !isTooLong(error)) throw error;
-        // What was sent didn't fit: measure from it from now on.
-        ratio = Math.min(ratio, measuredRatio(sentChars * SHRINK, Math.max(1, (deps.contextTokens ?? 0) - WINDOW_RESERVE)));
+        if (isTooLong(error)) {
+          if (shrink) throw error;
+          // What was sent didn't fit: measure from it from now on.
+          shrink = true;
+          ratio = Math.min(ratio, measuredRatio(sentChars * SHRINK, Math.max(1, (deps.contextTokens ?? 0) - WINDOW_RESERVE)));
+          continue;
+        }
+        if (round < (deps.retryFrom ?? 1) || tries >= waits.length || !isPassing(error)) throw error;
+        const wait = waits[tries++];
+        // Shown only while it waits: once the request works, the hitch is nothing the person needs to read about.
+        steps.push({ id: `retry-${round}-${tries}`, tool: 'retry', status: 'running', title: `${whyWaiting(error)} Trying again in ${Math.round(wait / 1000)}s…`, startedAt: Date.now() });
+        show(carried);
+        await pause(wait, deps.signal);
+        steps.pop();
+        if (deps.signal.aborted) return { ...outcome, stopped: true };
+        show(carried);
       }
     }
     outcome.charged = Math.round((outcome.charged + reply.charged) * 100) / 100;
@@ -330,6 +386,10 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
     // With what it wrote before a cut: the person sees one answer, and the first step after it keeps all of it.
     const said = carried + reply.content;
     if (deps.signal.aborted) return { ...outcome, stopped: true, text: said, reasoning: thought };
+    if (closing) {
+      show(said, thought);
+      return { ...outcome, ...endedBy(closing, maxSteps), text: said.trim(), reasoning: thought, sources: pickSources(read, found, said) };
+    }
 
     if (reply.toolCalls.length === 0) {
       if (reply.cut && reply.content.trim() && continues < CONTINUES_ALLOWED) {
@@ -385,7 +445,7 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
       };
       // Helpers that change things run one at a time (two could edit the same file); the looking kind runs alongside.
       if (args !== null && !refused && PARALLEL_TOOLS.has(call.name) && !(call.name === 'task' && args.kind === 'change')) {
-        pending.push({ call, step, args, promise: deps.runTool(call.name, args, progress) });
+        pending.push({ call, step, args, promise: runSafely(deps, call.name, args, progress) });
         continue;
       }
       if (await flush()) {
@@ -393,10 +453,10 @@ export async function runAgent(history: AgentMessage[], deps: AgentDeps): Promis
         show();
         return { ...outcome, stopped: true };
       }
-      record(call, step, args, refused ?? await deps.runTool(call.name, args as Record<string, unknown>, progress));
+      record(call, step, args, refused ?? await runSafely(deps, call.name, args as Record<string, unknown>, progress));
       if (deps.signal.aborted) return { ...outcome, stopped: true };
     }
     if (await flush()) return { ...outcome, stopped: true };
-    if (failures >= FAILURES_ALLOWED) return { ...outcome, limited: true, text: 'I kept running into errors, so I stopped. Tell me how you’d like to go on, or try a more capable model.' };
+    if (failures >= FAILURES_ALLOWED) closing = 'errors';
   }
 }

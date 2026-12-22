@@ -1,5 +1,5 @@
 import type { ChatTurn, GenerationUpdate } from '../engine/localEngine';
-import { apiFetch, ApiError } from './api';
+import { apiFetch, ApiError, connectionCut } from './api';
 import { readEvents } from './sse';
 import { addSource, type WebSource } from '../../shared/webSources';
 
@@ -71,7 +71,7 @@ export async function generateCloud(
       } else if (event === 'error') {
         throw new ApiError(502, payload.error as string, payload.message as string);
       }
-    });
+    }, connectionCut);
   } catch (error) {
     if (controller.signal.aborted) result.stopped = true;
     else throw error;

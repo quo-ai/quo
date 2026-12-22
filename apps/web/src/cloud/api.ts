@@ -19,6 +19,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The connection went away while a reply was arriving: said as that, and tried again where work would be lost (agent/retry.ts). */
+export const connectionCut = () => new ApiError(0, 'connection_cut', 'The connection dropped part way through the reply. Try again.');
+
 export async function apiFetch(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<Response> {
   // A copy built to run without Quo's server never calls it (standalone.ts).
   if (STANDALONE) throw new ApiError(503, 'setup_required', STANDALONE_MESSAGE);

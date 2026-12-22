@@ -179,6 +179,14 @@ describe('web search in a chat with no folder yet', () => {
     expect(second.status).toBe(200);
     const done = (await events(second)).find(e => e.event === 'done')!;
     expect(done.data.freeRemaining).toBeNull(); // not a free chat message: it came from the coding steps
+    // Nor are words added while the reply goes on: the person's own, or Quo's before the last step.
+    stubUpstream(chunk);
+    const added = await asLuna(token, [...toolTurn, { role: 'user', content: '[This is your last step.]' }], tools);
+    expect((await events(added)).find(e => e.event === 'done')!.data.freeRemaining).toBeNull();
+    // The person's next message is one again.
+    stubUpstream(chunk);
+    const next = await asLuna(token, [toolTurn[0], { role: 'assistant', content: 'It is 26.1.' }, { role: 'user', content: 'And the one before?' }], tools);
+    expect((await events(next)).find(e => e.event === 'done')!.data.freeRemaining).toBe(config.freeDailyMessages - 2);
   });
 
   it('still caps the steps of a reply for the free model after searches', async () => {
@@ -189,6 +197,11 @@ describe('web search in a chat with no folder yet', () => {
     const response = await asLuna(token, long, ['open_project', 'web_search', 'fetch_url']);
     expect(response.status).toBe(429);
     expect((await response.json()).error).toBe('free_code_turn_limit');
+    // Words added in the middle don't start the count again; the last step before the cap goes through with its note.
+    const added = { role: 'user', content: 'also look at this' };
+    expect((await asLuna(token, [...long.slice(0, 5), added, ...long.slice(5)], ['open_project', 'web_search', 'fetch_url'])).status).toBe(429);
+    stubUpstream(chunk);
+    expect((await asLuna(token, [...long.slice(0, -2), added], ['open_project', 'web_search', 'fetch_url'])).status).toBe(200);
   });
 });
 

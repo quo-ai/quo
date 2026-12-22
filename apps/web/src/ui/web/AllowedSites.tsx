@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { unwrap, type DesktopWeb } from '../../native';
+import { unwrap } from '../../native';
+import type { DesktopWeb } from '../../web/bridge';
 
 /** Sites the person allowed in the approval window ("Allow this site"): listed so they can take one off, or all. */
 export function AllowedSites({ bridge }: { bridge: DesktopWeb }) {

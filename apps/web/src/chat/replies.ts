@@ -200,8 +200,10 @@ export async function replyWithAgent(choice: CloudChoice | OwnChoice | LocalChoi
     ...(steer ? { steer } : {}),
   });
   if (choice.kind === 'cloud') applyUsage({ balance: outcome.balance, freeRemaining: null });
+  // The person's own step limit, not the free model's fixed one, is theirs to raise.
+  const note = outcome.ended === 'steps' && !light ? `${outcome.note} You can raise the limit in Settings → Code mode.` : outcome.note;
   update({
-    content: outcome.text,
+    content: [outcome.text, note].filter(Boolean).join('\n\n'),
     reasoning: outcome.reasoning || undefined,
     // Whatever was still going when the reply ended (a Stop during tools that ran together) went no further.
     steps: settleSteps(outcome.steps),
@@ -241,7 +243,7 @@ export async function replyWithWeb(choice: OwnChoice | LocalChoice, sessionId: s
     onUpdate: progress(update),
     onContext,
   });
-  update({ content: outcome.text, reasoning: outcome.reasoning || undefined, steps: settleSteps(outcome.steps), sources: outcome.sources.length ? outcome.sources : undefined, stopped: outcome.stopped || undefined, ...(choice.kind === 'own' ? { usage: outcome.usage ?? undefined, served: outcome.model } : {}) }, true);
+  update({ content: outcome.text || outcome.note || '', reasoning: outcome.reasoning || undefined, steps: settleSteps(outcome.steps), sources: outcome.sources.length ? outcome.sources : undefined, stopped: outcome.stopped || undefined, ...(choice.kind === 'own' ? { usage: outcome.usage ?? undefined, served: outcome.model } : {}) }, true);
 }
 
 /** Whether the web search that was asked for ran (see CloudResult.web). */

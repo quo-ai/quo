@@ -166,7 +166,7 @@ describe('the loop and long sessions', () => {
     const { asked, outcome } = run(async () => { throw new Error('upstream'); }, [...reads(35), reply({ content: 'Fixed.' })], 1_000_000, { maxMessages: 30, result: 'ok' });
     const result = await outcome;
     expect(result.limited).toBe(true);
-    expect(result.text).toMatch(/too long to send/);
+    expect(result.note).toMatch(/too long to send/);
     expect(Math.max(...asked.map(messages => messages.length))).toBeLessThanOrEqual(30);
   });
 

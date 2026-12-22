@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { unwrap, type DesktopWeb } from '../../native';
+import { unwrap } from '../../native';
+import type { DesktopWeb } from '../../web/bridge';
 import { Toggle } from '../Toggle';
 
 /**

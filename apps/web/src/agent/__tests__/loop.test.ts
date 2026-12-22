@@ -1,35 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { describeDone, describeRunning } from '../describe';
-import { CONTEXT_CHARS, MAX_STEPS, countChanges, fitMessageCount, TRIM_RESULTS_STEP, estimateTokens, parseArguments, runAgent, trimToolOutput, type AgentDeps } from '../loop';
-import type { AgentMessage, StepReply, ToolResult } from '../types';
-
-const reply = (patch: Partial<StepReply> = {}): StepReply => ({ content: '', toolCalls: [], finish: 'stop', charged: 0.5, balance: 20, ...patch });
-const call = (id: string, name: string, args: unknown) => ({ id, name, arguments: typeof args === 'string' ? args : JSON.stringify(args) });
-const user: AgentMessage[] = [{ role: 'user', content: 'Fix the bug' }];
-
-/** A model that says what it's told to, one reply per question, remembering what it was asked. */
-function script(replies: StepReply[], tools: Record<string, ToolResult | ((args: Record<string, unknown>) => ToolResult)> = {}) {
-  const asked: AgentMessage[][] = [];
-  const ran: { name: string; args: Record<string, unknown> }[] = [];
-  const updates: { steps: { title: string; status: string; text?: string; reasoning?: string }[]; text: string; reasoning: string }[] = [];
-  const controller = new AbortController();
-  const deps: AgentDeps = {
-    signal: controller.signal,
-    askModel: async (messages, onText) => {
-      asked.push(messages);
-      const next = replies[asked.length - 1] ?? reply();
-      if (next.content || next.reasoning) onText(next.content, next.reasoning);
-      return next;
-    },
-    runTool: async (name, args) => {
-      ran.push({ name, args });
-      const result = tools[name] ?? { ok: true, text: `${name} done`, display: { kind: 'list', entries: 3 } };
-      return typeof result === 'function' ? result(args) : result;
-    },
-    onUpdate: state => updates.push(state),
-  };
-  return { deps, asked, ran, updates, controller };
-}
+import { describe, expect, it, vi } from 'vitest';
+import { countChanges, estimateTokens, MAX_STEPS, parseArguments, runAgent } from '../loop';
+import type { ToolResult } from '../types';
+import { call, reply, script, user } from './script';
 
 describe('the agent loop', () => {
   it('answers straight away when the model needs no tools', async () => {
@@ -159,14 +131,29 @@ describe('the agent loop', () => {
     await expect(runAgent(user, deps)).rejects.toMatchObject({ code: 'insufficient_credits' });
   });
 
-  it('gives up after the step limit, and says so', async () => {
-    const forever = Array.from({ length: 10 }, (_, i) => reply({ toolCalls: [call(`c${i}`, 'list_directory', {})], finish: 'tool_calls' }));
-    const { deps, asked } = script(forever);
+  it('uses the last step for the answer when the limit is near, so the work isn’t lost, and says why it stopped', async () => {
+    const forever = Array.from({ length: 10 }, (_, i) => reply({ content: i === 2 ? 'Read a and b. Left: c.' : '', toolCalls: [call(`c${i}`, 'list_directory', { path: `p${i}` })], finish: 'tool_calls' }));
+    const { deps, asked, ran } = script(forever);
     const outcome = await runAgent(user, { ...deps, maxSteps: 3 });
-    expect(outcome.limited).toBe(true);
-    expect(outcome.text).toMatch(/stopped after 3 steps/);
-    expect(asked).toHaveLength(3);
+    expect(asked).toHaveLength(3); // never more than the person's limit
+    expect(asked[1].some(m => /last step/.test(m.content))).toBe(false);
+    expect(asked[2].at(-1)).toMatchObject({ role: 'user', content: expect.stringMatching(/^\[This is your last step: the step limit is reached\. Tools do not run now\./) });
+    expect(ran).toHaveLength(2); // a tool it asks for all the same doesn't run
+    expect(outcome).toMatchObject({ limited: true, ended: 'steps', text: 'Read a and b. Left: c.', note: expect.stringMatching(/stopped after 3 steps.*carry on/) });
     expect(MAX_STEPS).toBeGreaterThanOrEqual(20);
+  });
+
+  it('keeps the reply, and what runs beside it, when a tool throws instead of failing', async () => {
+    const { deps, asked } = script([reply({ toolCalls: [call('a', 'read_file', { path: 'x' }), call('b', 'read_file', { path: 'y' }), call('c', 'run_command', { command: 'x' })], finish: 'tool_calls' }), reply({ content: 'Done.' })]);
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    deps.runTool = async (_name, args) => {
+      if (args.path !== 'x') throw new Error('the bridge is gone');
+      return { ok: true, text: 'x is here', display: { kind: 'read' } };
+    };
+    const outcome = await runAgent(user, deps);
+    quiet.mockRestore();
+    expect(outcome.text).toBe('Done.');
+    expect(asked[1].filter(m => m.role === 'tool').map(m => m.content)).toEqual(['x is here', 'That didn’t work: the bridge is gone', 'That didn’t work: the bridge is gone']);
   });
 
   it('runs helpers (task) asked for in the same step at the same time, like the reading tools', async () => {
@@ -239,96 +226,12 @@ describe('models reached with the user’s own key', () => {
   });
 });
 
-describe('keeping a long session within bounds', () => {
-  const tool = (id: string, size: number): AgentMessage => ({ role: 'tool', tool_call_id: id, content: 'x'.repeat(size) });
-  const assistant = (id: string): AgentMessage => ({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name: 'read_file', arguments: '{}' } }] });
-
-  it('leaves a short conversation alone', () => {
-    const messages: AgentMessage[] = [...user, assistant('a'), tool('a', 1000)];
-    expect(trimToolOutput(messages)).toBe(messages);
-  });
-
-  it('drops the oldest tool output first, keeps the calls, and keeps the latest results', () => {
-    const messages: AgentMessage[] = [...user];
-    for (let i = 0; i < 12; i++) messages.push(assistant(`c${i}`), tool(`c${i}`, 60_000));
-    const trimmed = trimToolOutput(messages, CONTEXT_CHARS);
-    expect(trimmed).toHaveLength(messages.length);
-    const results = trimmed.filter(m => m.role === 'tool');
-    // Five must go to fit; a group of four is the step, so eight go and the newest four stay whole.
-    expect(results.slice(0, 8).every(m => m.content.startsWith('[Earlier output left out'))).toBe(true);
-    expect(results.slice(-4).every(m => m.content.length === 60_000)).toBe(true);
-    expect(trimmed.filter(m => m.role === 'assistant')).toEqual(messages.filter(m => m.role === 'assistant'));
-    const total = trimmed.reduce((sum, m) => sum + m.content.length, 0);
-    expect(total).toBeLessThanOrEqual(CONTEXT_CHARS);
-  });
-
-  it('leaves out the same old results for several steps, so the start of the session stays cached', () => {
-    const messages: AgentMessage[] = [...user];
-    const firstChanged: number[] = [];
-    let before: AgentMessage[] | null = null;
-    for (let i = 0; i < 40; i++) {
-      messages.push(assistant(`c${i}`), tool(`c${i}`, 20_000));
-      const sent = trimToolOutput(messages, 300_000);
-      if (before) firstChanged.push(before.findIndex((m, index) => m.content !== sent[index]?.content));
-      before = sent;
-    }
-    // A step that changes nothing already sent leaves every earlier message as it was (-1).
-    const rewrites = firstChanged.filter(index => index >= 0).length;
-    expect(rewrites).toBeGreaterThan(0);
-    expect(rewrites).toBeLessThanOrEqual(Math.ceil(firstChanged.length / TRIM_RESULTS_STEP) + 1);
-  });
-
-  it('does not touch what it was given', () => {
-    const messages: AgentMessage[] = [...user];
-    for (let i = 0; i < 12; i++) messages.push(assistant(`c${i}`), tool(`c${i}`, 60_000));
-    const before = JSON.stringify(messages);
-    trimToolOutput(messages);
-    expect(JSON.stringify(messages)).toBe(before);
-  });
-});
-
 describe('arguments from the model', () => {
   it('are objects, or nothing usable', () => {
     expect(parseArguments('{"a":1}')).toEqual({ a: 1 });
     expect(parseArguments('')).toEqual({});
     expect(parseArguments('  ')).toEqual({});
     for (const bad of ['[1]', '"text"', '5', 'null', '{"a":', 'nope']) expect(parseArguments(bad), bad).toBeNull();
-  });
-});
-
-describe('describing steps', () => {
-  const done = (tool: string, args: Record<string, unknown>, result: Partial<ToolResult>) => describeDone(tool, args, { ok: true, text: '', ...result });
-
-  it('says what is happening, before the person has said yes', () => {
-    expect(describeRunning('read_file', { path: 'src/a.ts' })).toBe('Reading src/a.ts…');
-    expect(describeRunning('read_file', { path: 'README.md', repo: 'a/b' })).toBe('Reading a/b/README.md…');
-    expect(describeRunning('edit_file', { path: 'a.ts' })).toBe('Waiting for your OK to edit a.ts…');
-    expect(describeRunning('run_command', { command: 'npm test' })).toBe('Running npm test…');
-    expect(describeRunning('open_repo', { repo: 'facebook/react' })).toBe('Downloading facebook/react…');
-    expect(describeRunning('mystery', {})).toBe('Working (mystery)…');
-  });
-
-  it('says what was done', () => {
-    expect(done('read_file', { path: 'a.ts' }, { display: { kind: 'read', from: 1, to: 80, total: 200 } }).title).toBe('Read a.ts, lines 1–80 of 200');
-    expect(done('search_text', {}, { display: { kind: 'search', pattern: 'foo', matches: 1, files: 1 } }).title).toBe('Searched for “foo”: 1 match in 1 file');
-    expect(done('find_files', {}, { display: { kind: 'find', pattern: '*.ts', matches: 4 } }).title).toBe('Found 4 files matching *.ts');
-    expect(done('list_directory', { path: 'src' }, { display: { kind: 'list', entries: 1 } }).title).toBe('Looked in src (1 item)');
-    expect(done('edit_file', {}, { display: { kind: 'edit', path: 'a.ts', added: 2, removed: 1, diff: '-a\n+b' } })).toMatchObject({ title: 'Edited a.ts  +2 −1', detail: { kind: 'diff', body: '-a\n+b' } });
-    expect(done('write_file', {}, { display: { kind: 'create', path: 'b.ts', added: 5, removed: 0 } }).title).toBe('Created b.ts  +5');
-    expect(done('open_repo', {}, { display: { kind: 'repo', repo: 'a/b' } }).title).toBe('Opened a/b');
-  });
-
-  it('marks commands by how they ended, with their output to open', () => {
-    expect(done('run_command', {}, { display: { kind: 'command', command: 'npm test', exitCode: 0, output: 'ok' } })).toMatchObject({ status: 'done', title: 'Ran npm test (OK)', detail: { kind: 'output', body: 'ok' } });
-    expect(done('run_command', {}, { display: { kind: 'command', command: 'npm test', exitCode: 1, output: 'FAIL' } })).toMatchObject({ status: 'failed', title: 'Ran npm test (exit 1)' });
-    expect(done('run_command', {}, { display: { kind: 'command', command: 'sleep 99', exitCode: null, timedOut: true } }).title).toBe('Ran sleep 99 (timed out)');
-    expect(done('run_command', {}, { display: { kind: 'command', command: 'x', exitCode: 0, output: '' } }).detail).toBeUndefined();
-  });
-
-  it('says plainly when something was declined or failed', () => {
-    expect(done('run_command', {}, { ok: false, display: { kind: 'command', command: 'rm -rf build', denied: true } })).toMatchObject({ status: 'declined', title: 'You declined: rm -rf build' });
-    expect(done('edit_file', {}, { ok: false, display: { kind: 'edit', path: 'a.ts', denied: true } }).title).toBe('You declined the change to a.ts');
-    expect(done('read_file', { path: '.env' }, { ok: false, text: '.env looks like a secrets file, so Quo doesn’t read it.' })).toMatchObject({ status: 'failed', title: 'Reading .env didn’t work: .env looks like a secrets file, so Quo doesn’t read it.' });
   });
 });
 
@@ -351,11 +254,11 @@ describe('a model that is going round in circles', () => {
 
   it('stops after a run of failures, and says so', async () => {
     const failing: ToolResult = { ok: false, text: 'No such file', display: { kind: 'error' } };
-    const { deps, ran } = script(Array.from({ length: 12 }, (_, i) => read(`c${i}`, `f${i}.ts`)), { read_file: failing });
+    const { deps, ran, asked } = script(Array.from({ length: 12 }, (_, i) => read(`c${i}`, `f${i}.ts`)), { read_file: failing });
     const outcome = await runAgent(user, deps);
     expect(ran).toHaveLength(5);
-    expect(outcome.limited).toBe(true);
-    expect(outcome.text).toMatch(/kept running into errors/);
+    expect(asked.at(-1)?.at(-1)?.content).toMatch(/Several calls in a row failed.*Tools do not run now/);
+    expect(outcome).toMatchObject({ limited: true, ended: 'errors', note: expect.stringMatching(/kept running into errors/) });
   });
 
   it('doesn’t count what the person declined, or failures with a success between', async () => {
@@ -426,44 +329,5 @@ describe('reading tools in one reply', () => {
     const outcome = await runAgent(user, deps);
     expect(outcome.stopped).toBe(true);
     expect(outcome.steps.map(step => step.status)).toEqual(['stopped', 'stopped']);
-  });
-});
-
-describe('dropping old output', () => {
-  it('says which call each dropped result belonged to, and keeps the newest in full', () => {
-    const big = 'x'.repeat(2000);
-    const messages: AgentMessage[] = [
-      { role: 'user', content: 'Go' },
-      { role: 'assistant', content: '', tool_calls: [{ id: 'a', type: 'function', function: { name: 'read_file', arguments: '{"path":"src/a.ts"}' } }] },
-      { role: 'tool', tool_call_id: 'a', content: big },
-      { role: 'assistant', content: '', tool_calls: [{ id: 'b', type: 'function', function: { name: 'search_text', arguments: '{"pattern":"needle"}' } }] },
-      { role: 'tool', tool_call_id: 'b', content: big },
-    ];
-    const trimmed = trimToolOutput(messages, 2500);
-    expect(trimmed[2].content).toMatch(/^\[Earlier output left out to save space \(read_file \{"path":"src\/a\.ts"\}\)\. Run it again/);
-    expect(trimmed[4].content).toBe(big);
-    expect(trimToolOutput(trimmed, 2500)[2].content).toBe(trimmed[2].content);
-  });
-});
-
-describe('keeping a request under a message cap', () => {
-  const chat = (n: number): AgentMessage[] => Array.from({ length: n }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `m${i}` }) as AgentMessage);
-
-  it('leaves a conversation that fits as it is', () => {
-    const messages = chat(10);
-    expect(fitMessageCount(messages, 10)).toBe(messages);
-  });
-
-  it('drops the oldest messages in steps, starting on one of the person’s', () => {
-    const messages = chat(31);
-    const fitted = fitMessageCount(messages, 28);
-    expect(fitted).toEqual(messages.slice(8));
-    expect(fitted[0].role).toBe('user');
-    expect(fitMessageCount(chat(30), 28)[0]).toEqual({ role: 'user', content: 'm8' });
-  });
-
-  it('never drops the person’s last message or the work after it', () => {
-    const turn: AgentMessage[] = [{ role: 'user', content: 'Fix it' }, ...Array.from({ length: 20 }, (_, i): AgentMessage => (i % 2 ? { role: 'tool', tool_call_id: `c${i}`, content: 'ok' } : { role: 'assistant', content: '', tool_calls: [{ id: `c${i + 1}`, type: 'function', function: { name: 'read_file', arguments: '{}' } }] }))];
-    expect(fitMessageCount([...chat(10), ...turn], 15)).toEqual(turn);
   });
 });

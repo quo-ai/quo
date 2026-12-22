@@ -1,5 +1,6 @@
 import type { ModelChoice } from '../models';
-import { hasNativeEngine, webBridge } from '../native';
+import { hasNativeEngine } from '../native';
+import { webBridge } from './bridge';
 import { webSettings } from './settings';
 
 /**

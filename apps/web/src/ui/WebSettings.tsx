@@ -1,4 +1,4 @@
-import { webBridge } from '../native';
+import { webBridge } from '../web/bridge';
 import { setWebSettings, useWebSettings } from '../web/settings';
 import { Toggle } from './Toggle';
 import { AllowedSites } from './web/AllowedSites';

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ bridge: false, engine: false }));
-vi.mock('../../native', () => ({ webBridge: () => (state.bridge ? {} : null), hasNativeEngine: () => state.engine }));
+vi.mock('../../native', () => ({ hasNativeEngine: () => state.engine }));
+vi.mock('../bridge', () => ({ webBridge: () => (state.bridge ? {} : null) }));
 const { webHow } = await import('../support');
 
 const cloud = (extra: Record<string, unknown>) => ({ kind: 'cloud', model: { id: 'x', agent: false, ...extra } }) as never;

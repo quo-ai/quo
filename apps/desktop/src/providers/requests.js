@@ -105,7 +105,8 @@ class ProviderRequests {
       console.warn('[providers] request failed:', scrub(error?.message), scrub(error?.cause?.message ?? ''));
       const timedOut = controller.signal.aborted && controller.signal.reason?.message === 'timeout';
       const redirected = /redirect/i.test(`${error?.message ?? ''} ${error?.cause?.message ?? ''}`);
-      emit({ id, type: 'error', message: redirected ? REDIRECT_MESSAGE : timedOut ? 'The provider stopped responding.' : scrub(error?.cause?.code ? `Couldn’t connect (${error.cause.code}).` : 'Couldn’t connect.') });
+      // `cut`: the connection failed, so the same request may work in a moment (the page tries it again where work would be lost).
+      emit({ id, type: 'error', ...(redirected ? {} : { cut: true }), message: redirected ? REDIRECT_MESSAGE : timedOut ? 'The provider stopped responding.' : scrub(error?.cause?.code ? `Couldn’t connect (${error.cause.code}).` : 'Couldn’t connect.') });
     } finally {
       clearTimeout(idle);
       this.active.delete(id);

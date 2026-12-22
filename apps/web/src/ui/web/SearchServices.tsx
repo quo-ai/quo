@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronRight, ExternalLink } from 'lucide-react';
-import { NativeError, unwrap, type DesktopWeb, type NativeResult, type WebBackendState, type WebState } from '../../native';
+import { NativeError, unwrap, type NativeResult } from '../../native';
+import type { DesktopWeb, WebBackendState, WebState } from '../../web/bridge';
 
 const AUTO: WebBackendState = { id: 'auto', name: 'Automatic', needsKey: false, needsUrl: false, keyUrl: null, configured: true, last4: null };
 const AUTO_HINT = 'The first of these that is set up: a service with a key, then your SearXNG, then DuckDuckGo, then Exa or Parallel without a key when DuckDuckGo is blocked.';

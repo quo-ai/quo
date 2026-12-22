@@ -1,4 +1,4 @@
-import { apiFetch, ApiError } from '../cloud/api';
+import { apiFetch, ApiError, connectionCut } from '../cloud/api';
 import { readEvents } from '../cloud/sse';
 import { tokensOf } from '../cloud/cloudEngine';
 import { deviceInfo } from '../chat/environment';
@@ -20,6 +20,7 @@ export async function askAgentModel(
     signal: options.signal,
   });
   const reply: StepReply = { content: '', reasoning: '', toolCalls: [], finish: null, charged: 0, balance: null };
+  let finished = false;
   await readEvents(response, (event, payload) => {
     if (event === 'delta') {
       reply.content += (payload.c as string | undefined) ?? '';
@@ -29,6 +30,7 @@ export async function askAgentModel(
       reply.toolCalls = (payload.calls as StepReply['toolCalls']) ?? [];
       reply.finish = (payload.finish as string | null) ?? null;
     } else if (event === 'done') {
+      finished = true;
       reply.charged = (payload.charged as number | undefined) ?? 0;
       reply.balance = (payload.balance as number | null | undefined) ?? null;
       reply.finish = (payload.finish as string | null | undefined) ?? reply.finish;
@@ -36,7 +38,9 @@ export async function askAgentModel(
     } else if (event === 'error') {
       throw new ApiError(502, payload.error as string, payload.message as string);
     }
-  });
+  }, connectionCut);
+  // Every reply ends with `done`: one that doesn't was cut off, and half an answer must not pass for a whole one.
+  if (!finished) throw connectionCut();
   // OpenRouter says `length` when the reply stopped at the model's output limit.
   if (reply.finish === 'length') reply.cut = true;
   return reply;

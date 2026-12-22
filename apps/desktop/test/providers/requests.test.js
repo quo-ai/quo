@@ -125,6 +125,20 @@ describe('what a request may ask for', () => {
   });
 });
 
+describe('a connection that fails', () => {
+  it('is marked as one, so the page can tell it from an answer Quo refuses', async () => {
+    const breaking = await server((_req, res) => { res.writeHead(200); res.write('data: half'); setTimeout(() => res.destroy(), 20); });
+    const long = await server((_req, res) => { res.writeHead(200); res.end('x'.repeat(4096)); });
+    try {
+      const { requests, addServer } = await setup({ limits: { maxResponseBytes: 1024 } });
+      const cut = (await run(requests, chat(await addServer(breaking.url)))).events.at(-1);
+      assert.deepEqual([cut.type, cut.cut], ['error', true]);
+      const large = (await run(requests, chat(await addServer(long.url)))).events.at(-1);
+      assert.deepEqual([large.type, large.cut, large.message], ['error', undefined, 'The answer was too large.']);
+    } finally { breaking.close(); long.close(); }
+  });
+});
+
 describe('keeping the key where it belongs', () => {
   it('doesn’t follow a redirect, which would carry the key to another host', async () => {
     const target = await server((_req, res) => res.end('stolen'));
