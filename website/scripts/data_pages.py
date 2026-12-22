@@ -1,5 +1,6 @@
 """Pages built from the project's own data, used by generate-pages.py: the model page (from models.json, which
 `npm run models` in apps/web writes from the apps' catalogs) and the changelog (from CHANGELOG.md)."""
+import datetime
 import html
 import json
 import re
@@ -68,8 +69,10 @@ def _inline(text: str) -> str:
     return re.sub(r'\[([^\]]+)\]\((https?://[^)\s]+)\)', r'<a href="\2">\1</a>', text)
 
 
-def changelog_page(path: Path, updated: str) -> str:
-    """CHANGELOG.md as a page: each release a heading with its date, its sections and items as written."""
+def changelog_page(path: Path) -> str:
+    """CHANGELOG.md as a page: each release a heading with its date, its sections and items as written. The page's own
+    date is its newest release's."""
+    newest = datetime.date.fromisoformat(max(re.findall(r'^## \[[^\]]+\] - (\d{4}-\d{2}-\d{2})$', path.read_text(), re.M)))
     out, items = [], []
 
     def close():
@@ -99,4 +102,4 @@ def changelog_page(path: Path, updated: str) -> str:
         else:
             close()
     close()
-    return f'<h1>What’s new in Quo</h1>\n<p class="meta">Last updated {updated}. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>\n' + '\n'.join(out) + '\n'
+    return f'<h1>What’s new in Quo</h1>\n<p class="meta">Last updated {newest.day} {newest:%B %Y}. Also on <a href="https://github.com/quo-ai/quo/blob/master/CHANGELOG.md">GitHub</a>.</p>\n' + '\n'.join(out) + '\n'

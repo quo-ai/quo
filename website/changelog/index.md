@@ -1,6 +1,6 @@
 # What’s new in Quo
 
-Last updated 7 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blob/master/CHANGELOG.md).
+Last updated 21 December 2026. Also on [GitHub](https://github.com/quo-ai/quo/blob/master/CHANGELOG.md).
 
 Notable changes to Quo. Quo Web and the desktop app ship together under the desktop version (`desktop-v*` tags); the phone app has its own numbers. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
